@@ -29,7 +29,7 @@ impl Role {
     }
 
     /// Contacts of the other side: the doctor's patients, the patient's doctors.
-    pub fn peer_kind(self) -> ContactKind {
+    pub(crate) fn peer_kind(self) -> ContactKind {
         match self {
             Self::Doctor => ContactKind::Patient,
             Self::Patient => ContactKind::Doctor,

@@ -1,14 +1,14 @@
 //! HL7 FHIR R5: `Patient` / `Practitioner` (contacts) and `DocumentReference` (file manifest).
 use crate::consts::{
-    FHIR_CATEGORY_SYSTEM, FHIR_DID_SYSTEM, FHIR_DOC_ID_SYSTEM, FHIR_READ_TOKEN_EXTENSION,
-    FHIR_RELATIONSHIP_SYSTEM, FHIR_VALID_UNTIL_EXTENSION, IPFS_URL_PREFIX,
+    FHIR_CATEGORY_SYSTEM, FHIR_DID_SYSTEM, FHIR_DOC_ID_SYSTEM, FHIR_RELATIONSHIP_SYSTEM,
+    FHIR_VALID_UNTIL_EXTENSION, IPFS_URL_PREFIX,
 };
 use crate::error::EhrError;
 use crate::models::{
     Attachment, Category, CodeableConcept, CodeableReference, Coding, Content, DocumentReference,
     Extension, HumanName, Identifier, IndexEntry, Person, Reference, RelatesTo, Role,
 };
-use crate::utils::iso8601;
+use crate::utils::{iso8601, parse_iso8601};
 
 impl Category {
     pub const ALL: [Category; 4] = [Self::Lab, Self::Imaging, Self::Discharge, Self::Other];
@@ -97,18 +97,10 @@ impl DocumentReference {
     pub fn from_entry(entry: &IndexEntry) -> Result<Self, EhrError> {
         Ok(Self {
             resource_type: "DocumentReference".into(),
-            extension: vec![
-                Extension {
-                    url: FHIR_READ_TOKEN_EXTENSION.into(),
-                    value_string: Some(serde_json::to_string(&entry.read_token)?),
-                    value_date_time: None,
-                },
-                Extension {
-                    url: FHIR_VALID_UNTIL_EXTENSION.into(),
-                    value_string: None,
-                    value_date_time: Some(iso8601(entry.valid_until_utc)),
-                },
-            ],
+            extension: vec![Extension {
+                url: FHIR_VALID_UNTIL_EXTENSION.into(),
+                value_date_time: Some(iso8601(entry.valid_until_utc)),
+            }],
             identifier: vec![Identifier {
                 system: FHIR_DOC_ID_SYSTEM.into(),
                 value: entry.doc_id.clone(),
@@ -167,13 +159,14 @@ impl DocumentReference {
     }
 
     /// Required R5 fields (`status`, `content`) and the fields needed to open the document.
-    /// The manifest read from the doctor becomes an entry of the patient's index.
+    /// The manifest read from the doctor becomes an entry of the patient's index. Signed by the
+    /// issuer, it is also the read permission: subject (patient), author (issuer), the document
+    /// CID and the `valid-until` date.
     pub fn to_entry(
         &self,
         seq: u64,
         manifest_cid: &str,
         created_utc: u64,
-        valid_until_utc: u64,
     ) -> Result<IndexEntry, EhrError> {
         let invalid = |what: &str| EhrError::Invalid(format!("DocumentReference: {what}"));
         if self.resource_type != "DocumentReference" || self.status != "current" {
@@ -188,9 +181,10 @@ impl DocumentReference {
             .strip_prefix(IPFS_URL_PREFIX)
             .ok_or_else(|| invalid("attachment.url must be ipfs://"))?;
         let author = self.author.first().ok_or_else(|| invalid("author"))?;
-        let token = extension(self, FHIR_READ_TOKEN_EXTENSION)
-            .and_then(|extension| extension.value_string.as_deref())
-            .ok_or_else(|| invalid("read token extension"))?;
+        let valid_until_utc = extension(self, FHIR_VALID_UNTIL_EXTENSION)
+            .and_then(|extension| extension.value_date_time.as_deref())
+            .and_then(parse_iso8601)
+            .ok_or_else(|| invalid("valid-until extension"))?;
         let category = self
             .category
             .first()
@@ -234,7 +228,6 @@ impl DocumentReference {
                     .and_then(|identifier| identifier.value.strip_prefix(IPFS_URL_PREFIX))
                     .map(str::to_owned)
             }),
-            read_token: serde_json::from_str(token)?,
         })
     }
 }

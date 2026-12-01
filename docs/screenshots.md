@@ -4,11 +4,11 @@ Plik opisuje rysunki z katalogu `docs/screenshots/`. Dla każdego rysunku podano
 
 ## Warunki wykonania zrzutów
 
-- data: 30.11–01.12.2026, kod z gałęzi `refaktor` (stan przed commitem),
+- data: 01.12.2026, kod z gałęzi `no-ucan` (stan przed commitem, interfejs zatwierdzony przez autora), programy w wersji *release* (`target/release`),
 - system: Ubuntu 24.04 w WSL2 (WSLg), Rust 1.98.1, Cargo 1.98.1, zenity 4.0.1,
-- dane wyłącznie syntetyczne: lekarz „dr Anna Malinowska”, pacjent „Jan Kowalski”, pliki `EKG_spoczynkowe.png` (z `test-runner/mocks/imgs/synthetic-ecg.bmp`) i `Morfologia_krwi.txt`,
+- dane wyłącznie syntetyczne: lekarz „dr Anna Malinowska”, pacjent „Jan Kowalski” (fikcyjny), pliki z archiwum `ehr-dane-testowe.zip` (folder `syntetyczne/`): `ekg_syntetyczne.png`, `opis_badania.txt`, `wynik_morfologii.json`; według README archiwum pliki syntetyczne można bez ograniczeń wstawiać na zrzuty ekranu w pracy,
 - oba węzły działały na jednym komputerze: lekarz na porcie 4101, pacjent na porcie 4102, `EHR_PUBLIC_IP=127.0.0.1`,
-- katalogi robocze: `tmp/ehr-demo/lekarz`, `tmp/ehr-demo/pacjent`, katalog domowy aplikacji `tmp/ehr-demo/home` (folder `tmp/` jest w `.gitignore`).
+- katalogi robocze: `tmp/ehr-shots/lekarz`, `tmp/ehr-shots/pacjent`, katalog domowy aplikacji `tmp/ehr-shots/home`, pliki przykładowe w `tmp/ehr-shots/home/dane-testowe` (folder `tmp/` jest w `.gitignore`).
 
 Rysunki 1–3 z instrukcji wdrożeniowej przedstawiają tekst z terminala. Wyjście poleceń jest prawdziwe, ale obraz wygenerowano z tekstu narzędziem ImageMagick. Zamiast tych rysunków można wstawić te same polecenia jako listing (`lstlisting`). Listing jest czytelniejszy w druku i da się go skopiować.
 
@@ -26,7 +26,7 @@ Proponowana kolejność podrozdziałów: wymagania, kompilacja, konfiguracja, ur
 ### deployment/02-release-build.png
 
 - **Miejsce:** podrozdział „Kompilacja”, po poleceniu `cargo build --release -p ehr-cli -p ehr-desktop`.
-- **Dlaczego:** potwierdza, że jedno polecenie buduje obie aplikacje razem z bibliotekami `ipfs-*` i `ehr-*`. Kompilacja trwała 33 s, ponieważ zależności zewnętrzne były już skompilowane.
+- **Dlaczego:** potwierdza, że jedno polecenie buduje obie aplikacje razem z bibliotekami `ipfs-*` i `ehr-*`. Kompilacja trwała 32 s, ponieważ zależności zewnętrzne były już skompilowane.
 - **Podpis:** „Kompilacja aplikacji konsolowej i okienkowej w trybie *release*”.
 - **Uwaga:** w ścieżkach widać katalog domowy autora (`/home/akytrysh/…`).
 
@@ -51,7 +51,7 @@ Proponowana kolejność podrozdziałów: wymagania, kompilacja, konfiguracja, ur
 ### deployment/06-cli-node-start.png
 
 - **Miejsce:** podrozdział „Konfiguracja”, przy zmiennych środowiskowych.
-- **Dlaczego:** pokazuje działanie zmiennej `EHR_LISTEN_PORT` (port 4101) i hasła przekazanego przez `EHR_PASSWORD` (wartość zamaskowano na rysunku). Lekarz zawsze działa w trybie DHT Server (`[DHT] LAN Server`). Wiersze `LISTEN` podają adres, pod którym węzeł przyjmuje połączenia. Cztery wiersze `DHT_PROVIDING_STARTED` zastąpiono znakiem […].
+- **Dlaczego:** pokazuje działanie zmiennej `EHR_LISTEN_PORT` (port 4101) i hasła przekazanego przez `EHR_PASSWORD` (wartość zamaskowano na rysunku). Lekarz zawsze działa w trybie DHT Server (`[DHT] LAN Server`). Wiersze `LISTEN` podają adres, pod którym węzeł przyjmuje połączenia. Sześć wierszy `DHT_PROVIDING_STARTED` (bloki trzech udostępnionych dokumentów i ich manifestów) zastąpiono znakiem […].
 - **Podpis:** „Uruchomienie węzła lekarza w aplikacji konsolowej”.
 - **Do opisania w tekście:** `EHR_LISTEN_PORT` (port TCP, domyślnie 4101), `EHR_PUBLIC_IP` (adres w zaproszeniu, domyślnie adres interfejsu z trasą domyślną), `EHR_PASSWORD` (hasło bez pytania w terminalu, tylko CLI).
 
@@ -63,7 +63,7 @@ Rysunki prowadzą przez podstawowy przypadek użycia: lekarz udostępnia wynik b
 
 **user-guide/01-doctor-create-profile.png**
 - **Miejsce:** początek rozdziału.
-- **Dlaczego:** pokazuje wypełniony formularz: imię i nazwisko oraz hasło wpisane dwa razy. Hasło chroni klucze, a jego utrata uniemożliwia ich odzyskanie (informacja widoczna w oknie). Hasło musi mieć co najmniej 8 znaków.
+- **Dlaczego:** pokazuje wypełniony formularz: imię i nazwisko oraz hasło wpisane dwa razy. Hasło chroni klucze, a jego utrata uniemożliwia ich odzyskanie (informację trzeba podać w tekście, okno jej nie wyświetla). Hasło musi mieć co najmniej 8 znaków.
 - **Podpis:** „Tworzenie profilu lekarza przy pierwszym uruchomieniu”.
 
 **user-guide/02-doctor-main-empty.png**
@@ -115,24 +115,23 @@ Rysunki prowadzą przez podstawowy przypadek użycia: lekarz udostępnia wynik b
 
 **user-guide/10-doctor-file-chooser.png**
 - **Miejsce:** opis dodawania dokumentu, po wybraniu pacjenta i przycisku „Dodaj dokument”.
-- **Dlaczego:** przycisk „Wybierz…” otwiera systemowe okno wyboru pliku, więc ścieżki nie trzeba wpisywać ręcznie.
+- **Dlaczego:** przycisk „Wybierz…” otwiera systemowe okno wyboru pliku, więc ścieżki nie trzeba wpisywać ręcznie. Okno pokazuje folder z plikami przykładowymi (obraz EKG, opis badania, wynik morfologii w FHIR JSON, nagranie i wideo).
 - **Podpis:** „Systemowe okno wyboru pliku”.
 - **Uwaga:** okno pochodzi z programu zenity. Napisy są po angielsku, ponieważ system testowy miał angielskie ustawienia regionalne. W systemie z polskimi ustawieniami okno ma polskie napisy.
 
 **user-guide/11-doctor-add-document.png**
 - **Miejsce:** po rys. 10.
-- **Dlaczego:** po wyborze pliku program uzupełnia ścieżkę i nazwę widoczną dla pacjenta. Lekarz wybiera kategorię. Dostęp jest ważny automatycznie 20 lat, data podana w UTC.
+- **Dlaczego:** po wyborze pliku program uzupełnia ścieżkę i nazwę widoczną dla pacjenta. Lekarz wybiera kategorię i odbiorcę z listy pacjentów (domyślnie pacjent zaznaczony po lewej). Pole „Dostęp ważny do” program wylicza sam: data wystawienia plus 20 lat, w UTC. Ta data trafia do podpisanego manifestu FHIR jako prawo odczytu.
 - **Podpis:** „Formularz udostępnienia dokumentu pacjentowi”.
-- **Uwaga:** data „30.11.2046 (UTC)” jest poprawna. Zrzut wykonano po północy czasu lokalnego, a w UTC był jeszcze 30 listopada.
 
 **user-guide/12-doctor-documents-issued.png**
 - **Miejsce:** po rys. 11.
-- **Dlaczego:** lista dokumentów pacjenta u lekarza po udostępnieniu dwóch plików: obrazu EKG i wyniku morfologii.
+- **Dlaczego:** lista dokumentów pacjenta u lekarza po udostępnieniu trzech plików: obrazu EKG, opisu badania i wyniku morfologii (FHIR JSON). Nagłówek podaje liczbę dokumentów i datę ostatniej zmiany.
 - **Podpis:** „Dokumenty udostępnione pacjentowi”.
 
 **user-guide/13-doctor-preview.png**
 - **Miejsce:** po rys. 12. Rysunek opcjonalny.
-- **Dlaczego:** panel szczegółów pokazuje podgląd obrazu, wersję, termin ważności i stan „zaszyfrowany, podpis zweryfikowany”. Lekarz ma uprawnienia do podglądu, pobrania, udostępnienia i edycji.
+- **Dlaczego:** panel szczegółów pokazuje podgląd obrazu, autora, wersję, termin ważności i stan „zaszyfrowany, podpis zweryfikowany”. Przy każdym dokumencie lekarz ma akcje „Podgląd”, „Pobierz” i „Edytuj” (nowa wersja).
 - **Podpis:** „Podgląd dokumentu w aplikacji lekarza”.
 
 ### Krok 5. Odbiór i podgląd dokumentu przez pacjenta
@@ -144,14 +143,18 @@ Rysunki prowadzą przez podstawowy przypadek użycia: lekarz udostępnia wynik b
 
 **user-guide/15-patient-documents.png**
 - **Miejsce:** po rys. 14.
-- **Dlaczego:** lista dokumentów pacjenta z nazwą lekarza, rozmiarem i datą. Nagłówek „tylko odczyt” przypomina, że pacjent nie może zmieniać dokumentów.
+- **Dlaczego:** lista dokumentów pacjenta z nazwą lekarza, rozmiarem i datą. Pacjent ma tylko akcje „Podgląd” i „Pobierz”, bez „Edytuj”. Węzeł pacjenta sam sprawdził skrzynkę zaraz po zalogowaniu i odebrał trzy dokumenty (w dzienniku `[INBOX] SYNCED new=3`); później sprawdza ją co 30 s.
 - **Podpis:** „Dokumenty pacjenta odebrane od lekarza”.
-- **Uwaga:** pasek stanu pokazuje „Nowe dokumenty: 0”. Węzeł pacjenta sam sprawdza skrzynkę zaraz po zalogowaniu i co 30 s. Oba dokumenty pobrał tuż przed kliknięciem „Sprawdź nowe”.
 
 **user-guide/16-patient-preview-download.png**
 - **Miejsce:** koniec rozdziału, jako zaobserwowany wynik przypadku użycia.
 - **Dlaczego:** pacjent widzi odszyfrowany obraz EKG i stan „zaszyfrowany, podpis zweryfikowany”. Po wyborze „Pobierz” pasek stanu podaje ścieżkę zapisanego pliku. Pobrany plik jest identyczny z oryginałem (sprawdzono poleceniem *cmp*).
 - **Podpis:** „Podgląd i pobranie dokumentu przez pacjenta”.
+
+**user-guide/17-patient-preview-text.png**
+- **Miejsce:** po rys. 16. Rysunek opcjonalny.
+- **Dlaczego:** podgląd dokumentu tekstowego `opis_badania.txt`: aplikacja pokazuje odszyfrowaną treść bezpośrednio w panelu szczegółów. Termin „Ważny do 01.12.2046 (UTC)” pochodzi z podpisanego manifestu.
+- **Podpis:** „Podgląd dokumentu tekstowego w aplikacji pacjenta”.
 
 ## Wstawianie rysunku w LaTeX
 

@@ -1,17 +1,14 @@
 //! Security layer tests: did:key, password key store, OpenPGP (T01–T09 from
-//! `docs/phase-1.1-planning-role-models.md`), GnuPG compatibility and UCAN tokens (U01–U11).
-use ehr_security::consts::{CMD_DOC_ISSUE, CMD_DOC_READ};
+//! `docs/phase-1.1-planning-role-models.md`), GnuPG compatibility, contact cards and the
+//! signed message envelope.
 use ehr_security::pgp::{decrypt_and_verify, encrypt_and_sign, fingerprint, parse_public_key};
-use ehr_security::{
-    CardPayload, ContactCard, Identity, SecurityError, Signed, Token, Verifier, peer_id_from_did,
-};
+use ehr_security::{CardPayload, ContactCard, Identity, SecurityError, Signed, peer_id_from_did};
 use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
 
 const PASSWORD: &str = "correct horse battery";
 const NOW: u64 = 1_795_000_000;
-const TWENTY_YEARS: u64 = 631_152_000;
 
 struct People {
     _dirs: Vec<tempfile::TempDir>,
@@ -249,149 +246,26 @@ fn card_binds_the_pgp_key_and_address_to_the_did() {
     ));
     assert!(ContactCard::create(doctor, wrong_address).is_err());
     assert!(ContactCard::from_text("ehr1:%%%").is_err());
+    assert!(parse_public_key("not a key").is_err());
 }
 
-fn trusted() -> Vec<String> {
-    vec![people().doctor.did()]
-}
-
-fn read_token(issuer: &Identity, root: &Signed, audience: &str, doc: &str) -> Signed {
-    Token::delegate_read(issuer, root, audience, doc, NOW, NOW + TWENTY_YEARS).unwrap()
-}
-
-fn rejected(result: Result<Token, SecurityError>) -> bool {
-    matches!(
-        result,
-        Err(SecurityError::TokenRejected(_) | SecurityError::BadSignature)
-    )
-}
-
+/// The envelope of the inbox, contact and replication messages: only the signer opens it.
 #[test]
-fn ucan_read_token_is_accepted_only_in_its_scope() {
-    let People {
-        doctor,
-        patient,
-        other,
-        ..
-    } = people();
-    let trusted = trusted();
-    let verifier = Verifier {
-        trusted_issuers: &trusted,
-        revoked: &[],
-        now: NOW + 10,
-    };
-    let root = Token::issue_root(doctor, NOW, NOW + TWENTY_YEARS).unwrap();
-    assert_eq!(verifier.verify_issue(&root).unwrap().cmd, CMD_DOC_ISSUE);
-    let token = read_token(doctor, &root, &patient.did(), "bafydoc");
-    let accepted = verifier
-        .verify_read(&token, &patient.did(), "bafydoc")
-        .unwrap();
+fn signed_envelope_rejects_another_signer_and_a_changed_signature() {
+    let People { doctor, other, .. } = people();
+    let signed = Signed::sign(&doctor.keypair, &"inbox request").unwrap();
+    assert_eq!(signed.open::<String>().unwrap(), "inbox request");
     assert_eq!(
-        (accepted.cmd.as_str(), accepted.exp),
-        (CMD_DOC_READ, NOW + TWENTY_YEARS)
+        signed.open_from::<String>(&doctor.did()).unwrap(),
+        "inbox request"
     );
-
-    // U01: after `exp` (20 years) and before `nbf`.
-    for now in [NOW + TWENTY_YEARS, NOW - 1] {
-        let late = Verifier { now, ..verifier };
-        assert!(rejected(late.verify_read(
-            &token,
-            &patient.did(),
-            "bafydoc"
-        )));
-    }
-    // U02: another audience.
-    assert!(rejected(verifier.verify_read(
-        &token,
-        &other.did(),
-        "bafydoc"
-    )));
-    // U03: a `read` token used as `issue`; a document outside `pol`.
-    assert!(rejected(verifier.verify_issue(&token)));
-    assert!(rejected(verifier.verify_read(
-        &token,
-        &patient.did(),
-        "bafyother"
-    )));
-    // U06: signature changed by one byte.
-    let mut forged = token.clone();
+    assert!(matches!(
+        signed.open_from::<String>(&other.did()),
+        Err(SecurityError::BadSignature)
+    ));
+    let mut forged = signed;
     let mut signature = forged.signature.into_bytes();
     signature[3] = if signature[3] == b'A' { b'B' } else { b'A' };
     forged.signature = String::from_utf8(signature).unwrap();
-    assert!(
-        verifier
-            .verify_read(&forged, &patient.did(), "bafydoc")
-            .is_err()
-    );
-    // U07: revoked token.
-    let nonce = token.open::<Token>().unwrap().nonce;
-    let revoked = [nonce];
-    let with_revocation = Verifier {
-        revoked: &revoked,
-        ..verifier
-    };
-    assert!(rejected(with_revocation.verify_read(
-        &token,
-        &patient.did(),
-        "bafydoc"
-    )));
-}
-
-#[test]
-fn ucan_chain_must_start_at_a_trusted_doctor() {
-    let People {
-        doctor,
-        patient,
-        other,
-        ..
-    } = people();
-    let trusted = trusted();
-    let verifier = Verifier {
-        trusted_issuers: &trusted,
-        revoked: &[],
-        now: NOW + 10,
-    };
-    let root = Token::issue_root(doctor, NOW, NOW + TWENTY_YEARS).unwrap();
-
-    // U04: broken chain, the token issuer does not own the root.
-    let broken = read_token(other, &root, &patient.did(), "bafydoc");
-    assert!(rejected(verifier.verify_read(
-        &broken,
-        &patient.did(),
-        "bafydoc"
-    )));
-    // U05 / U11: a root outside the trusted list.
-    let foreign_root = Token::issue_root(other, NOW, NOW + TWENTY_YEARS).unwrap();
-    assert!(rejected(verifier.verify_issue(&foreign_root)));
-    let foreign = read_token(other, &foreign_root, &patient.did(), "bafydoc");
-    assert!(rejected(verifier.verify_read(
-        &foreign,
-        &patient.did(),
-        "bafydoc"
-    )));
-    // U08 / U09 / U10: a patient without an `issue` chain neither issues nor delegates.
-    let patient_root = Token::issue_root(patient, NOW, NOW + TWENTY_YEARS).unwrap();
-    let by_patient = read_token(patient, &patient_root, &other.did(), "bafydoc");
-    assert!(rejected(verifier.verify_read(
-        &by_patient,
-        &other.did(),
-        "bafydoc"
-    )));
-    let self_proof = read_token(patient, &root, &other.did(), "bafydoc");
-    assert!(rejected(verifier.verify_read(
-        &self_proof,
-        &other.did(),
-        "bafydoc"
-    )));
-    // An envelope signed by someone other than `iss`.
-    let token: Token = read_token(doctor, &root, &patient.did(), "bafydoc")
-        .open()
-        .unwrap();
-    let resigned = Signed::sign(&other.keypair, &token).unwrap();
-    assert!(rejected(verifier.verify_read(
-        &resigned,
-        &patient.did(),
-        "bafydoc"
-    )));
-    assert!(parse_public_key("not a key").is_err());
+    assert!(forged.open::<String>().is_err());
 }

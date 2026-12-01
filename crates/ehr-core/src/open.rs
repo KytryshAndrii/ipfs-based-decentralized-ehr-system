@@ -3,17 +3,19 @@ use crate::error::EhrError;
 use crate::models::{EhrNode, IndexEntry, Role};
 use crate::node::blocking;
 use crate::store::ContactKind;
+use crate::utils::ensure_valid;
 use ehr_security::ContactCard;
 use ehr_security::pgp::decrypt_and_verify;
 use std::path::Path;
 
 impl EhrNode {
-    /// Reading: the patient needs a valid token (20 years) from a doctor in its contacts, the
-    /// doctor reads only its own documents. The issuer's OpenPGP signature is always checked.
+    /// Reading: the patient needs its own, still valid entry (20 years) from a doctor in its
+    /// contacts, the doctor reads only its own, still valid documents. The issuer's OpenPGP signature is
+    /// always checked.
     pub async fn open_document(&self, entry: &IndexEntry) -> Result<Vec<u8>, EhrError> {
         let issuer_pgp = match self.app.role {
             Role::Patient => {
-                self.verify_read(entry)?;
+                self.ensure_readable(entry)?;
                 let issuer = entry.issuer_did.clone();
                 let doctor = blocking(&self.app, move |app| {
                     app.contact(ContactKind::Doctor, &issuer)?
@@ -23,6 +25,7 @@ impl EhrNode {
                 ContactCard::from_text(&doctor.card)?.pgp
             }
             Role::Doctor if entry.issuer_did == self.app.profile.did => {
+                ensure_valid(entry)?;
                 self.app.identity.pgp_public.clone()
             }
             Role::Doctor => return Err(EhrError::Rejected("document of another issuer".into())),

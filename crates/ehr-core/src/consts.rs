@@ -24,7 +24,7 @@ pub const PENDING_PREFIX: &str = "/pending/";
 pub const INVITE_PREFIX: &str = "/invite/";
 pub const INDEX_PREFIX: &str = "/index/";
 
-/// Medical records in Poland: 20 years; the read token is valid that long from the issue date.
+/// Medical records in Poland: 20 years; the manifest grants reading for that long.
 pub const DOCUMENT_VALIDITY_YEARS: i64 = 20;
 /// A doctor's invitation (single use) expires after 1 hour.
 pub const INVITE_VALIDITY_SECS: u64 = 3600;
@@ -54,7 +54,6 @@ pub const FHIR_DID_SYSTEM: &str = "urn:ietf:rfc:3986";
 pub const FHIR_DOC_ID_SYSTEM: &str = "urn:ehr:document-id";
 pub const FHIR_CATEGORY_SYSTEM: &str = "urn:ehr:document-category";
 pub const FHIR_RELATIONSHIP_SYSTEM: &str = "http://hl7.org/fhir/document-relationship-type";
-pub const FHIR_READ_TOKEN_EXTENSION: &str = "urn:ehr:ucan-read-token";
 pub const FHIR_VALID_UNTIL_EXTENSION: &str = "urn:ehr:valid-until";
 pub const IPFS_URL_PREFIX: &str = "ipfs://";
 

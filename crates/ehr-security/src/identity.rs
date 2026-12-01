@@ -5,7 +5,7 @@ use crate::error::SecurityError;
 use libp2p::PeerId;
 use libp2p::identity::{PublicKey, ed25519};
 
-pub fn did_from_public(public: &PublicKey) -> Result<String, SecurityError> {
+pub(crate) fn did_from_public(public: &PublicKey) -> Result<String, SecurityError> {
     let key = public
         .clone()
         .try_into_ed25519()
@@ -18,7 +18,7 @@ pub fn did_from_public(public: &PublicKey) -> Result<String, SecurityError> {
     ))
 }
 
-pub fn public_from_did(did: &str) -> Result<PublicKey, SecurityError> {
+pub(crate) fn public_from_did(did: &str) -> Result<PublicKey, SecurityError> {
     let invalid = || SecurityError::InvalidDid(did.to_owned());
     let encoded = did.strip_prefix(DID_KEY_PREFIX).ok_or_else(invalid)?;
     let bytes = bs58::decode(encoded).into_vec().map_err(|_| invalid())?;

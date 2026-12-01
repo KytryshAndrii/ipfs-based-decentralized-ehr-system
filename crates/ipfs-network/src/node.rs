@@ -89,7 +89,7 @@ impl NetworkNode {
         self.swarm.behaviour().bitswap.new_control()
     }
 
-    pub fn start_providing(&mut self, cid: &Cid) -> Result<kad::QueryId, NetworkError> {
+    pub(crate) fn start_providing(&mut self, cid: &Cid) -> Result<kad::QueryId, NetworkError> {
         let key = provider_key(cid).map_err(|error| NetworkError::Libp2p(error.into()))?;
         self.swarm
             .behaviour_mut()
@@ -98,14 +98,14 @@ impl NetworkNode {
             .map_err(|error| NetworkError::Libp2p(error.to_string()))
     }
 
-    pub fn get_providers(&mut self, cid: &Cid) -> Result<kad::QueryId, NetworkError> {
+    pub(crate) fn get_providers(&mut self, cid: &Cid) -> Result<kad::QueryId, NetworkError> {
         let key = provider_key(cid).map_err(|error| NetworkError::Libp2p(error.into()))?;
         let id = self.swarm.behaviour_mut().kad.get_providers(key);
         self.pending_provider_queries.insert(id, Default::default());
         Ok(id)
     }
 
-    pub fn stop_providing(&mut self, cid: &Cid) -> Result<(), NetworkError> {
+    pub(crate) fn stop_providing(&mut self, cid: &Cid) -> Result<(), NetworkError> {
         let key = provider_key(cid).map_err(|error| NetworkError::Libp2p(error.into()))?;
         self.swarm.behaviour_mut().kad.stop_providing(&key);
         Ok(())
@@ -122,7 +122,7 @@ impl NetworkNode {
         Ok(())
     }
     /// Add a known peer to the reconnect set; this is not automatic DHT discovery.
-    pub fn add_bootstrap(&mut self, peer: BootstrapPeer) {
+    pub(crate) fn add_bootstrap(&mut self, peer: BootstrapPeer) {
         if peer.peer_id == self.local_peer_id() {
             return;
         }

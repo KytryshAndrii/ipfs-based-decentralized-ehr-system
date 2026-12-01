@@ -194,7 +194,7 @@ fn remote_providers_persist_across_reopen() {
         let store = isolated_store(root.path());
         let cid = store.put(b"Hi!").unwrap();
         let provider = RemoteProvider {
-            multihash: ipfs_store::utils::multihash_bytes(&cid.multihash),
+            multihash: cid.multihash.to_bytes(),
             peer_id: "12D3KooWNX5AdkfjZ6nSWD8x7Cci1nuNtpXnj1AL42BXi7M9GENS".into(),
             addresses: vec!["/ip4/192.168.1.125/tcp/4101".into()],
             expires_at_utc: now + 3600,

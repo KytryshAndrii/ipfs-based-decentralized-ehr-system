@@ -31,7 +31,7 @@ Retry state (per peer exponential backoff)
 
 - Rust `libp2p = 0.56.0`, Tokio, TCP, Noise, Yamux. Nie piszemy własnego transportu ani szyfrowania.
 - Bootstrap to lista *znanych* peerów, a nie zewnętrzny serwer scentralizowany.
-- DHT/Kad, peer routing, NAT traversal, relay, Bitswap i UCAN nie wchodzą do zakresu Issue #5.
+- DHT/Kad, peer routing, NAT traversal, relay i Bitswap nie wchodzą do zakresu Issue #5.
 - Retry z wykładniczym opóźnieniem ogranicza zalewanie połączeniami przy awarii.
 - `idle_timeout` = 90 s, ping co 15 s. Ping nie powinien być mylony z retransmisją ani gwarancją połączenia.
 - Listen na 127.0.0.1 dla demonstracji na jednej maszynie. Dla Fedora Server zmienić na LAN IP i ograniczyć firewall.

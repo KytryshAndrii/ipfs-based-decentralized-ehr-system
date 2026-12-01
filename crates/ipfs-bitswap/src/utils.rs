@@ -8,7 +8,7 @@ pub fn cid_prefix(cid: &Cid) -> Vec<u8> {
     bytes
 }
 
-pub fn block_presence(cid_bytes: &[u8], presence: BlockPresenceType) -> BlockPresence {
+pub(crate) fn block_presence(cid_bytes: &[u8], presence: BlockPresenceType) -> BlockPresence {
     BlockPresence {
         cid: cid_bytes.to_vec(),
         r#type: presence as i32,

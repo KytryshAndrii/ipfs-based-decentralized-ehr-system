@@ -8,7 +8,7 @@ use ipfs_cid::consts::{CID_V1, SHA2_256, SHA2_512};
 use ipfs_cid::models::{Cid, Multihash};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub fn validate_block_size(bytes: &[u8]) -> Result<(), StoreError> {
+pub(crate) fn validate_block_size(bytes: &[u8]) -> Result<(), StoreError> {
     if bytes.len() > MAX_BLOCK_BYTES {
         return Err(StoreError::BlockTooLarge {
             actual: bytes.len(),
@@ -18,7 +18,7 @@ pub fn validate_block_size(bytes: &[u8]) -> Result<(), StoreError> {
     Ok(())
 }
 
-pub fn validate_cid(cid: &Cid) -> Result<(), StoreError> {
+pub(crate) fn validate_cid(cid: &Cid) -> Result<(), StoreError> {
     if cid.version != CID_V1 {
         return Err(StoreError::UnsupportedCidVersion(cid.version));
     }
@@ -40,27 +40,12 @@ pub fn validate_cid(cid: &Cid) -> Result<(), StoreError> {
     Ok(())
 }
 
-pub fn multihash_bytes(multihash: &Multihash) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(multihash.digest.len() + 4);
-    let mut varint_buffer = unsigned_varint::encode::u64_buffer();
-    bytes.extend_from_slice(unsigned_varint::encode::u64(
-        multihash.code,
-        &mut varint_buffer,
-    ));
-    bytes.extend_from_slice(unsigned_varint::encode::u64(
-        multihash.digest.len() as u64,
-        &mut varint_buffer,
-    ));
-    bytes.extend_from_slice(&multihash.digest);
-    bytes
-}
-
 pub fn get_multihash_key(multihash: &Multihash) -> Vec<u8> {
     get_namespaced_multihash_key(Namespace::Blocks, multihash)
 }
 
 pub fn get_namespaced_multihash_key(namespace: Namespace, multihash: &Multihash) -> Vec<u8> {
-    namespace.key(&multihash_bytes(multihash))
+    namespace.key(&multihash.to_bytes())
 }
 
 /// Peer entry key: `Peers` namespace + PeerId text.
@@ -84,11 +69,11 @@ fn check_peer_fields(peer_id: &str, addresses: &[String]) -> Result<(), String> 
     Ok(())
 }
 
-pub fn validate_known_peer(peer: &KnownPeer) -> Result<(), StoreError> {
+pub(crate) fn validate_known_peer(peer: &KnownPeer) -> Result<(), StoreError> {
     check_peer_fields(&peer.peer_id, &peer.addresses).map_err(StoreError::InvalidPeer)
 }
 
-pub fn encode_known_peer(peer: &KnownPeer) -> Vec<u8> {
+pub(crate) fn encode_known_peer(peer: &KnownPeer) -> Vec<u8> {
     let marker = if peer.dht_server {
         PEER_DHT_SERVER_MARKER
     } else {
@@ -100,7 +85,7 @@ pub fn encode_known_peer(peer: &KnownPeer) -> Vec<u8> {
     lines.join("\n").into_bytes()
 }
 
-pub fn decode_known_peer(peer_id: &str, value: &[u8]) -> Result<KnownPeer, StoreError> {
+pub(crate) fn decode_known_peer(peer_id: &str, value: &[u8]) -> Result<KnownPeer, StoreError> {
     let corrupt = || StoreError::CorruptRecord(format!("peer {peer_id}"));
     let text = std::str::from_utf8(value).map_err(|_| corrupt())?;
     let mut lines = text.lines().peekable();
@@ -133,7 +118,7 @@ pub fn utc_now_secs() -> u64 {
 }
 
 /// Length of the canonical multihash at the start of `bytes` (varint code + varint length + digest).
-pub fn multihash_prefix_len(bytes: &[u8]) -> Option<usize> {
+pub(crate) fn multihash_prefix_len(bytes: &[u8]) -> Option<usize> {
     let (_, rest) = unsigned_varint::decode::u64(bytes).ok()?;
     let (digest_len, rest) = unsigned_varint::decode::u64(rest).ok()?;
     let digest_len = usize::try_from(digest_len).ok()?;
@@ -143,7 +128,7 @@ pub fn multihash_prefix_len(bytes: &[u8]) -> Option<usize> {
     Some(bytes.len() - rest.len() + digest_len)
 }
 
-pub fn validate_remote_provider(provider: &RemoteProvider) -> Result<(), StoreError> {
+pub(crate) fn validate_remote_provider(provider: &RemoteProvider) -> Result<(), StoreError> {
     if multihash_prefix_len(&provider.multihash) != Some(provider.multihash.len()) {
         return Err(StoreError::InvalidProvider("błędny multihash".into()));
     }
@@ -158,7 +143,7 @@ pub fn get_remote_provider_key(multihash: &[u8], peer_id: &str) -> Vec<u8> {
     Namespace::RemoteProviders.key(&id)
 }
 
-pub fn encode_remote_provider(provider: &RemoteProvider) -> Vec<u8> {
+pub(crate) fn encode_remote_provider(provider: &RemoteProvider) -> Vec<u8> {
     let mut lines = vec![format!(
         "{PROVIDER_EXPIRES_FIELD}{}",
         provider.expires_at_utc
@@ -167,7 +152,10 @@ pub fn encode_remote_provider(provider: &RemoteProvider) -> Vec<u8> {
     lines.join("\n").into_bytes()
 }
 
-pub fn decode_remote_provider(key: &[u8], value: &[u8]) -> Result<RemoteProvider, StoreError> {
+pub(crate) fn decode_remote_provider(
+    key: &[u8],
+    value: &[u8],
+) -> Result<RemoteProvider, StoreError> {
     let corrupt = || StoreError::CorruptRecord("rekord providera".into());
     let id = key
         .strip_prefix(Namespace::RemoteProviders.prefix())
