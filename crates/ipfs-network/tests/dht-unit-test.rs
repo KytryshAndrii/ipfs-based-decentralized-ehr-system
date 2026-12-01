@@ -62,7 +62,7 @@ fn provider_key_matches_blockstore_multihash_key() {
     let cid = Cid::generate_from_data(b"one rule", CODEC_RAW, SHA2_256).unwrap();
     let key = provider_key(&cid).unwrap();
     let bytes: &[u8] = key.as_ref();
-    assert_eq!(bytes, ipfs_store::utils::multihash_bytes(&cid.multihash));
+    assert_eq!(bytes, cid.multihash.to_bytes());
 }
 
 #[test]

@@ -32,9 +32,6 @@ pub enum SecurityError {
     #[error("no keys in {0}; create a profile first")]
     NoKeys(String),
 
-    #[error("token rejected: {0}")]
-    TokenRejected(&'static str),
-
     #[error("document rejected: {0}")]
     DocumentRejected(&'static str),
 

@@ -404,7 +404,7 @@ fn provides_are_tracked_separately_from_blocks() {
 
 fn remote_provider(data: &[u8], peer: &str, expires_at_utc: u64) -> RemoteProvider {
     RemoteProvider {
-        multihash: ipfs_store::utils::multihash_bytes(&cid(data).multihash),
+        multihash: cid(data).multihash.to_bytes(),
         peer_id: peer.into(),
         addresses: vec!["/ip4/192.168.1.51/tcp/4101".into()],
         expires_at_utc,

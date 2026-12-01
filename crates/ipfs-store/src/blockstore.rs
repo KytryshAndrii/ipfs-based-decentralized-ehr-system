@@ -5,8 +5,7 @@ use crate::models::{Blockstore, KnownPeer, LevelDbDatastore, Namespace, RemotePr
 use crate::utils::{
     decode_known_peer, decode_remote_provider, encode_known_peer, encode_remote_provider,
     get_multihash_key, get_namespaced_multihash_key, get_peer_key, get_remote_provider_key,
-    multihash_bytes, validate_block_size, validate_cid, validate_known_peer,
-    validate_remote_provider,
+    validate_block_size, validate_cid, validate_known_peer, validate_remote_provider,
 };
 use ipfs_cid::consts::{CODEC_RAW, SHA2_256};
 use ipfs_cid::models::Cid;
@@ -176,7 +175,7 @@ impl<D: Datastore> Blockstore<D> {
         let provided: HashMap<Vec<u8>, Cid> = self
             .list_provides()?
             .into_iter()
-            .map(|cid| (multihash_bytes(&cid.multihash), cid))
+            .map(|cid| (cid.multihash.to_bytes(), cid))
             .collect();
         let (mut removed_blocks, mut freed_bytes, mut stopped) = (0, 0, Vec::new());
         for (key, size) in blocks {

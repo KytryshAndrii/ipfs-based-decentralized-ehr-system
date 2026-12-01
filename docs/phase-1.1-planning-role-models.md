@@ -1,13 +1,10 @@
-# UCAN vs GPG – autoryzacja i szyfrowanie w zdecentralizowanym systemie EHR opartym na IPFS
+# GPG – szyfrowanie, podpis i role w zdecentralizowanym systemie EHR opartym na IPFS
 
 ## 1. Cel dokumentu
 
-Celem dokumentu jest analiza i porównanie dwóch mechanizmów kryptograficznych:
+Celem dokumentu jest analiza mechanizmu kryptograficznego GPG (GNU Privacy Guard).
 
-- UCAN (User Controlled Authorization Network)
-- GPG (GNU Privacy Guard)
-
-Analiza dotyczy możliwości wykorzystania obu technologii w demonstracyjnym systemie elektronicznej dokumentacji medycznej (EHR), opartym na protokole IPFS (InterPlanetary File System).
+Analiza dotyczy możliwości wykorzystania tej technologii w demonstracyjnym systemie elektronicznej dokumentacji medycznej (EHR), opartym na protokole IPFS (InterPlanetary File System).
 
 Głównym problemem projektowym jest rozdzielenie uprawnień pomiędzy pacjentem a placówką medyczną lub lekarzem, bez konieczności stosowania centralnego serwera autoryzacji.
 
@@ -70,160 +67,9 @@ Ważne: brak centralnego serwera nie oznacza braku zasad zaufania. System nadal 
 
 ---
 
-# 3. UCAN – User Controlled Authorization Network
+# 3. GPG – GNU Privacy Guard
 
-## 3.1. Czym jest UCAN?
-
-UCAN (User Controlled Authorization Network) jest mechanizmem zdecentralizowanej autoryzacji opartym na kryptograficznie podpisywanych tokenach.
-
-Pozwala użytkownikom nadawać i delegować określone uprawnienia bez konieczności odpytywania centralnego serwera autoryzacji.
-
-UCAN umożliwia określenie:
-
-- kto nadaje uprawnienie,
-- komu uprawnienie jest nadawane,
-- jakiego zasobu dotyczy,
-- jakie operacje są dozwolone,
-- jak długo uprawnienie pozostaje ważne,
-- czy i w jakim zakresie uprawnienie może być delegowane dalej.
-
-Tokeny UCAN mogą być weryfikowane lokalnie przy użyciu kryptografii asymetrycznej.
-
-UCAN jest mechanizmem autoryzacji, a nie mechanizmem szyfrowania dokumentów.
-
-## 3.2. Przykład zastosowania UCAN w EHR
-
-Pacjent A chce zezwolić lekarzowi L na odczyt wybranej dokumentacji medycznej.
-
-Pacjent generuje delegację, która określa:
-
-- wystawcę: pacjent A,
-- odbiorcę: lekarz L,
-- zasób: dokumentacja pacjenta A,
-- operację: odczyt,
-- termin ważności: określona data.
-
-Uproszczona reprezentacja koncepcyjna:
-
-```json
-{
-  "issuer": "pacjent_A",
-  "audience": "lekarz_L",
-  "resource": "ehr/pacjent_A",
-  "action": "read",
-  "expires": "2026-11-01"
-}
-```
-
-Powyższy przykład przedstawia koncepcję delegacji, a nie rzeczywisty format tokenu UCAN.
-
-Schemat działania:
-
-```text
-Pacjent A
-    |
-    | Podpisuje delegację UCAN
-    v
-Token UCAN
-    |
-    | Przekazanie lekarzowi
-    v
-Lekarz L
-    |
-    | Żądanie wykonania operacji
-    v
-Aplikacja EHR
-    |
-    | Weryfikacja tokenu
-    | Weryfikacja podpisu
-    | Weryfikacja uprawnienia
-    | Weryfikacja odbiorcy
-    | Weryfikacja ważności
-    v
-Zezwolenie / odmowa wykonania operacji
-```
-
-Weryfikacja nie musi wymagać komunikacji z centralnym serwerem.
-
-## 3.3. Integracja UCAN z IPFS
-
-UCAN może zostać wykorzystany w warstwie aplikacji EHR działającej nad IPFS.
-
-Przykładowy proces:
-
-1. Pacjent tworzy delegację UCAN.
-2. Delegacja zostaje podpisana kluczem prywatnym pacjenta.
-3. Lekarz otrzymuje token.
-4. Lekarz wysyła żądanie pobrania dokumentu do aplikacji lub usługi EHR.
-5. Aplikacja weryfikuje token.
-6. Jeżeli uprawnienia są poprawne, aplikacja wykonuje operację z użyciem IPFS.
-
-Istotne ograniczenie:
-
-UCAN nie ogranicza bezpośrednio dostępu do plików w publicznej sieci IPFS.
-
-Jeżeli dokument jest przechowywany w postaci jawnej, osoba posiadająca jego CID może próbować pobrać go bezpośrednio z IPFS, pomijając aplikację sprawdzającą token UCAN.
-
-Z tego powodu UCAN nie zapewnia samodzielnie poufności dokumentacji medycznej.
-
-## 3.4. Zalety UCAN
-
-1. **Decentralizacja autoryzacji**
-
-   Nie jest wymagany centralny serwer wydający decyzje autoryzacyjne dla każdej operacji.
-
-2. **Delegowanie uprawnień**
-
-   Pacjent może nadać lekarzowi prawo dostępu do określonych zasobów.
-
-3. **Szczegółowe definiowanie uprawnień**
-
-   Możliwe jest rozróżnienie operacji, takich jak:
-
-   - odczyt,
-   - tworzenie,
-   - aktualizowanie,
-   - delegowanie.
-
-4. **Ograniczenia czasowe**
-
-   Token może posiadać określony termin ważności.
-
-5. **Kryptograficzna weryfikacja**
-
-   Poprawność delegacji można sprawdzać na podstawie podpisów cyfrowych.
-
-6. **Możliwość tworzenia łańcuchów delegacji**
-
-   Uprawniony podmiot może przekazać ograniczoną część swoich uprawnień innemu podmiotowi, jeżeli pozwalają na to zasady delegacji.
-
-## 3.5. Wady UCAN
-
-1. Nie zapewnia szyfrowania dokumentów.
-2. Nie chroni treści przechowywanych jawnie w IPFS.
-3. Wymaga implementacji logiki autoryzacji w aplikacji.
-4. Wymaga zarządzania tożsamościami kryptograficznymi.
-5. Cofanie dostępu przed wygaśnięciem tokenu wymaga dodatkowego mechanizmu.
-6. Weryfikacja łańcuchów delegacji zwiększa złożoność implementacji.
-7. Nie gwarantuje, że niezależny uczestnik sieci będzie respektował reguły aplikacji.
-
-## 3.6. Główne ograniczenie UCAN
-
-UCAN odpowiada na pytanie:
-
-> Czy użytkownik jest uprawniony do wykonania określonej operacji?
-
-Nie odpowiada natomiast na pytanie:
-
-> Czy użytkownik posiada możliwość kryptograficznego odczytania zawartości dokumentu?
-
-Dlatego UCAN bez dodatkowego szyfrowania nie spełnia podstawowego wymagania poufności dokumentów EHR.
-
----
-
-# 4. GPG – GNU Privacy Guard
-
-## 4.1. Czym jest GPG?
+## 3.1. Czym jest GPG?
 
 GPG (GNU Privacy Guard) jest narzędziem implementującym standard OpenPGP.
 
@@ -246,7 +92,7 @@ Klucz publiczny może być udostępniany innym uczestnikom.
 
 Klucz prywatny powinien pozostawać pod wyłączną kontrolą właściciela.
 
-## 4.2. Mechanizm szyfrowania
+## 3.2. Mechanizm szyfrowania
 
 GPG wykorzystuje szyfrowanie hybrydowe.
 
@@ -261,7 +107,7 @@ W uproszczeniu:
 
 Dzięki temu jeden dokument może zostać zaszyfrowany dla wielu odbiorców.
 
-## 4.3. Przykład zastosowania GPG w EHR
+## 3.3. Przykład zastosowania GPG w EHR
 
 Placówka medyczna przygotowuje dokument pacjenta A.
 
@@ -312,7 +158,7 @@ Pacjent B może pobrać zaszyfrowany plik, jeśli jest on dostępny w IPFS i zna
 
 Nie może jednak odszyfrować dokumentu bez klucza prywatnego jednego z uprawnionych odbiorców lub uzyskania dostępu do równoważnego materiału kryptograficznego.
 
-## 4.4. Integracja GPG z IPFS
+## 3.4. Integracja GPG z IPFS
 
 GPG działa niezależnie od protokołu IPFS.
 
@@ -362,7 +208,7 @@ gpg --decrypt \
 
 Jeżeli użytkownik nie posiada odpowiedniego klucza prywatnego, odszyfrowanie zakończy się niepowodzeniem.
 
-## 4.5. Podpisy cyfrowe GPG
+## 3.5. Podpisy cyfrowe GPG
 
 GPG umożliwia również podpisywanie dokumentów.
 
@@ -396,7 +242,7 @@ System musi posiadać mechanizm wiarygodnego powiązania klucza publicznego z to
 
 Może to być lokalnie zarządzany rejestr zaufanych kluczy placówek i lekarzy lub inny mechanizm ustanawiania zaufania.
 
-## 4.6. Zalety GPG
+## 3.6. Zalety GPG
 
 1. **Poufność dokumentów**
 
@@ -426,7 +272,7 @@ Może to być lokalnie zarządzany rejestr zaufanych kluczy placówek i lekarzy 
 
    Podstawową funkcjonalność można sprawdzić przy pomocy interfejsu CLI.
 
-## 4.7. Wady GPG
+## 3.7. Wady GPG
 
 1. Nie jest kompletnym systemem autoryzacji.
 2. Nie definiuje bezpośrednio ról pacjenta i lekarza.
@@ -437,7 +283,7 @@ Może to być lokalnie zarządzany rejestr zaufanych kluczy placówek i lekarzy 
 7. Podpis cyfrowy samodzielnie nie potwierdza uprawnień zawodowych lekarza.
 8. Użytkownik może mieć trudności z bezpiecznym zarządzaniem kluczami.
 
-## 4.8. Główne ograniczenie GPG
+## 3.8. Główne ograniczenie GPG
 
 GPG odpowiada na pytanie:
 
@@ -455,26 +301,7 @@ Takie reguły muszą zostać zaimplementowane w warstwie aplikacji.
 
 ---
 
-# 5. Porównanie UCAN i GPG
-
-| Kryterium | UCAN | GPG |
-|---|---|---|
-| Główny cel | Autoryzacja | Szyfrowanie i podpisy |
-| Brak centralnego serwera | Możliwy | Możliwy |
-| Szyfrowanie dokumentów | Nie | Tak |
-| Poufność dokumentów w IPFS | Nie samodzielnie | Tak |
-| Delegowanie uprawnień | Tak | Nie w modelu UCAN |
-| Rozdzielenie operacji odczytu i zapisu | Tak, poprzez reguły aplikacji | Wymaga osobnych reguł aplikacji |
-| Ograniczenie czasowe uprawnień | Tak | Brak gwarantowanego czasowego ograniczenia odszyfrowania |
-| Podpisy kryptograficzne | Tak, do autoryzacji | Tak, również do podpisywania dokumentów |
-| Ochrona przed odczytem przez innego pacjenta | Wymaga szyfrowania | Tak, przy poprawnym szyfrowaniu |
-| Zarządzanie kluczami | Wymagane | Wymagane |
-| Integracja z IPFS | Warstwa autoryzacji | Warstwa szyfrowania |
-| Złożoność minimalnego prototypu | Średnia lub wysoka | Niska lub średnia |
-
----
-
-# 6. Problem rozdzielenia ról pacjenta i placówki
+# 4. Problem rozdzielenia ról pacjenta i placówki
 
 W projekcie zakłada się dwie podstawowe role:
 
@@ -483,7 +310,7 @@ W projekcie zakłada się dwie podstawowe role:
 
 Role te powinny posiadać różne uprawnienia.
 
-## 6.1. Proponowana macierz uprawnień
+## 4.1. Proponowana macierz uprawnień
 
 | Operacja | Pacjent | Placówka / lekarz |
 |---|---|---|
@@ -507,7 +334,7 @@ System EHR nie musi jednak traktować takiego pliku jako oficjalnego dokumentu m
 
 Oficjalny dokument powinien posiadać możliwy do zweryfikowania podpis uprawnionego wystawcy.
 
-## 6.2. Jak zapobiec podszywaniu się pacjenta pod lekarza?
+## 4.2. Jak zapobiec podszywaniu się pacjenta pod lekarza?
 
 Proponowany mechanizm:
 
@@ -521,48 +348,9 @@ Bez centralnego serwera nadal trzeba zdefiniować zasady ustanawiania i aktualiz
 
 ---
 
-# 7. Rozważane warianty architektury
+# 5. Rozważane warianty architektury
 
-## 7.1. Wariant A – IPFS + UCAN
-
-Architektura:
-
-```text
-Pacjent
-   |
-   | Delegacja UCAN
-   v
-Lekarz
-   |
-   | Żądanie dostępu
-   v
-Aplikacja EHR
-   |
-   | Weryfikacja tokenu
-   v
-IPFS
-```
-
-### Zalety
-
-- precyzyjne definiowanie uprawnień,
-- delegowanie dostępu,
-- możliwość ograniczania uprawnień w czasie,
-- zdecentralizowana weryfikacja autoryzacji.
-
-### Wady
-
-- brak ochrony zawartości plików bez dodatkowego szyfrowania,
-- możliwość ominięcia aplikacyjnej kontroli dostępu przez bezpośredni odczyt z publicznego IPFS,
-- wyższa złożoność implementacji.
-
-### Ocena
-
-UCAN samodzielnie nie spełnia wymagań poufności dokumentacji medycznej.
-
----
-
-## 7.2. Wariant B – IPFS + GPG
+## 5.1. Wariant IPFS + GPG
 
 Architektura:
 
@@ -615,48 +403,7 @@ Wariant odpowiedni do pierwszej demonstracyjnej implementacji, której podstawow
 
 ---
 
-## 7.3. Wariant C – IPFS + UCAN + GPG
-
-Architektura:
-
-```text
-                 Aplikacja EHR
-                       |
-             +---------+---------+
-             |                   |
-             v                   v
-           UCAN                 GPG
-             |                   |
-       Autoryzacja          Szyfrowanie
-       Delegowanie           Podpisy
-             |                   |
-             +---------+---------+
-                       |
-                       v
-                      IPFS
-```
-
-### Zalety
-
-- oddzielenie autoryzacji od poufności,
-- możliwość delegowania szczegółowych uprawnień,
-- kryptograficzna ochrona dokumentów,
-- możliwość tworzenia zaawansowanego modelu ról.
-
-### Wady
-
-- większa złożoność architektury,
-- konieczność zarządzania dwoma mechanizmami,
-- trudniejsze testowanie,
-- potrzeba rozwiązania problemu synchronizacji uprawnień z dostępem do kluczy szyfrujących.
-
-### Ocena
-
-Wariant potencjalnie najbardziej rozbudowany funkcjonalnie, ale może przekraczać zakres demonstracyjnej pracy inżynierskiej.
-
----
-
-# 8. Rekomendowane rozwiązanie
+# 6. Rekomendowane rozwiązanie
 
 Na obecnym etapie projektu rekomendowany jest wariant:
 
@@ -672,9 +419,7 @@ Uzasadnienie:
 6. Implementacja nie wymaga pełnego systemu delegowania uprawnień.
 7. Rozwiązanie jest zgodne z demonstracyjnym charakterem pracy dyplomowej.
 
-UCAN pozostaje możliwym rozszerzeniem architektury o delegowanie uprawnień w przyszłości.
-
-## 8.1. Zakres bezpieczeństwa proponowanego MVP
+## 6.1. Zakres bezpieczeństwa proponowanego MVP
 
 Implementacja powinna zapewniać:
 
@@ -692,7 +437,7 @@ Nie zakłada się implementacji pełnej infrastruktury zarządzania tożsamości
 
 ---
 
-# 9. Proponowane scenariusze testowe
+# 7. Proponowane scenariusze testowe
 
 | ID | Scenariusz | Oczekiwany rezultat |
 |---|---|---|
@@ -711,23 +456,23 @@ Testy powinny wykorzystywać syntetyczne dane medyczne.
 
 ---
 
-# 10. Ograniczenia proponowanego rozwiązania
+# 8. Ograniczenia proponowanego rozwiązania
 
-## 10.1. Cofnięcie dostępu
+## 8.1. Cofnięcie dostępu
 
 Jeśli lekarz uzyskał dostęp do dokumentu, odszyfrował go i zapisał kopię, późniejsze cofnięcie uprawnienia nie usuwa tej kopii.
 
-Dotyczy to zarówno architektury opartej na GPG, jak i modelu UCAN połączonego z szyfrowaniem.
+Dotyczy to każdej architektury opartej na szyfrowaniu.
 
 Dostęp do przyszłych wersji dokumentów można ograniczyć poprzez zastosowanie nowych kluczy i odpowiednie ponowne szyfrowanie.
 
-## 10.2. Utrata klucza prywatnego
+## 8.2. Utrata klucza prywatnego
 
 Utrata klucza prywatnego może uniemożliwić odszyfrowanie dokumentacji, jeśli nie istnieje odpowiedni mechanizm odzyskiwania dostępu.
 
 System powinien przewidywać przynajmniej procedurę tworzenia bezpiecznej kopii zapasowej kluczy na potrzeby demonstracji.
 
-## 10.3. Zarządzanie zaufaniem
+## 8.3. Zarządzanie zaufaniem
 
 System musi wiedzieć, które klucze publiczne reprezentują uprawnione placówki i lekarzy.
 
@@ -740,13 +485,13 @@ Możliwe podejścia obejmują:
 
 Wybór konkretnego mechanizmu wymaga odrębnej decyzji architektonicznej.
 
-## 10.4. Dostępność dokumentów
+## 8.4. Dostępność dokumentów
 
 IPFS nie gwarantuje stałego przechowywania dokumentów.
 
 Węzły odpowiedzialne za utrzymywanie dokumentacji powinny stosować mechanizm pinning lub inną strategię replikacji.
 
-## 10.5. Prywatność metadanych
+## 8.5. Prywatność metadanych
 
 Szyfrowanie pliku chroni jego zawartość, ale niekoniecznie wszystkie metadane związane z jego przechowywaniem, identyfikatorami i wymianą w sieci IPFS.
 
@@ -759,7 +504,7 @@ Nie należy publikować w jawnej postaci:
 
 W demonstracyjnym prototypie należy wykorzystywać dane fikcyjne.
 
-## 10.6. Integralność i autentyczność
+## 8.6. Integralność i autentyczność
 
 CID umożliwia identyfikowanie zawartości.
 
@@ -769,7 +514,7 @@ Do potwierdzania kryptograficznego pochodzenia dokumentów należy wykorzystać 
 
 ---
 
-# 11. Otwarte decyzje architektoniczne
+# 9. Otwarte decyzje architektoniczne
 
 Przed implementacją wymagają ustalenia następujące kwestie.
 
@@ -806,15 +551,10 @@ Przed implementacją wymagają ustalenia następujące kwestie.
 - Czy pacjent może samodzielnie udostępnić dokument innej placówce?
 - Czy udostępnienie wymaga ponownego szyfrowania?
 - Czy dostęp ma być ograniczony czasowo?
-- Czy w przyszłości będzie wykorzystywany UCAN?
 
 ---
 
-# 12. Wnioski końcowe
-
-UCAN i GPG rozwiązują różne problemy bezpieczeństwa.
-
-**UCAN** jest mechanizmem zdecentralizowanej autoryzacji. Umożliwia nadawanie i delegowanie uprawnień, lecz nie szyfruje dokumentów przechowywanych w IPFS.
+# 10. Wnioski końcowe
 
 **GPG** jest mechanizmem szyfrowania i podpisywania danych. Umożliwia ochronę poufności dokumentów oraz kryptograficzną weryfikację ich pochodzenia, lecz nie zapewnia kompletnego modelu uprawnień EHR.
 
@@ -833,13 +573,11 @@ Rozwiązanie pozwala:
 
 Należy jednocześnie pamiętać, że decentralizacja infrastruktury nie usuwa potrzeby ustanowienia zasad zaufania i identyfikacji uprawnionych wystawców dokumentów.
 
-UCAN może zostać wykorzystany na dalszym etapie projektu jako dodatkowa warstwa zarządzania delegacjami uprawnień.
-
 ---
 
-# 13. Literatura i dokumentacja techniczna
+# 11. Literatura i dokumentacja techniczna
 
-## 13.1. IPFS
+## 11.1. IPFS
 
 1. Benet J., *IPFS – Content Addressed, Versioned, P2P File System*, 2014.  
    https://arxiv.org/abs/1407.3561
@@ -853,25 +591,17 @@ UCAN może zostać wykorzystany na dalszym etapie projektu jako dodatkowa warstw
 4. IPFS Documentation – Persistence.  
    https://docs.ipfs.tech/how-to/pin-files/
 
-## 13.2. UCAN
+## 11.2. GPG / OpenPGP
 
-5. UCAN Working Group – UCAN Specification.  
-   https://github.com/ucan-wg/spec
-
-6. UCAN Working Group – Delegation Specification.  
-   https://github.com/ucan-wg/delegation
-
-## 13.3. GPG / OpenPGP
-
-7. GnuPG – Official Documentation.  
+5. GnuPG – Official Documentation.  
    https://gnupg.org/documentation/
 
-8. OpenPGP Message Format – RFC 9580.  
+6. OpenPGP Message Format – RFC 9580.  
    https://www.rfc-editor.org/rfc/rfc9580.html
 
-## 13.4. EHR i IPFS
+## 11.3. EHR i IPFS
 
-9. Reen G. S., Mohandas M., Venkatesan S., *Decentralized Patient Centric e-Health Record Management System using Blockchain and IPFS*, 2020.  
+7. Reen G. S., Mohandas M., Venkatesan S., *Decentralized Patient Centric e-Health Record Management System using Blockchain and IPFS*, 2020.  
    https://arxiv.org/abs/2009.14285
 
 ---
@@ -884,7 +614,6 @@ UCAN może zostać wykorzystany na dalszym etapie projektu jako dodatkowa warstw
 | Mechanizm poufności | GPG – wstępnie rekomendowany |
 | Mechanizm podpisów | GPG / OpenPGP – wstępnie rekomendowany |
 | Rozdzielenie ról | Lokalna logika aplikacji i zaufane klucze |
-| Delegowanie uprawnień UCAN | Opcjonalne rozszerzenie |
 | Centralny serwer autoryzacji | Nieprzewidziany |
 | Centralna baza dokumentów | Nieprzewidziana |
 | Liczba węzłów do demonstracji | Minimum 2 |

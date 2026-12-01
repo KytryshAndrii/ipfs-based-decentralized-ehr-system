@@ -20,9 +20,9 @@
 | Protobuf | `prost` z makrami derive, bez `protoc` i `build.rs`. `prost` był już w drzewie zależności libp2p. |
 | Stan | Serwer **bezstanowy**: odpowiada od razu, nie pamięta wantlist; `priority` jest ignorowane, a wpisy z `cancel` są pomijane bez odpowiedzi. Pola są w strukturach protobuf (pełny schemat 1.2.0), bo będzie ich używał klient z M7. |
 | Które bloki | Tylko bloki **ogłoszone** (`provide`), czyli obecne w `/provides/` i w `/blocks/`. Blok zapisany przez `put`, ale nieogłoszony, nie jest wydawany. |
-| Komu | Każdemu połączonemu peerowi. Autoryzacja (UCAN + GPG) dojdzie w ostatnim etapie. |
+| Komu | Każdemu połączonemu peerowi. Bloki są szyfrogramem (GPG/OpenPGP); odczyt wymaga klucza odbiorcy. |
 | Limity | 100 wpisów w wantliście, 4 MiB na wiadomość (wymóg specyfikacji), 512 MiB łącznie na jedno żądanie. Wartości 100 i 512 MiB są przykładowe (`consts.rs`). |
-| Księgowość (ledger) | Brak. To mechanizm wzajemności dla sieci publicznej; tutaj o dostępie zdecyduje UCAN. |
+| Księgowość (ledger) | Brak. To mechanizm wzajemności dla sieci publicznej; tutaj o odczycie decyduje szyfrowanie. |
 | Dostęp do bazy | LevelDB otwierana na czas jednego wywołania przez publiczne metody `ipfs-store`. |
 
 ## 3. Format wiadomości
@@ -133,7 +133,7 @@ cargo build -p ehr-cli && cargo test -p test-runner --test integration-bitswap -
 
 ## 9. Ograniczenia
 
-- Brak autoryzacji: każdy połączony peer może pobrać ogłoszony blok (do etapu UCAN + GPG).
+- Brak autoryzacji na poziomie Bitswap: każdy połączony peer może pobrać ogłoszony blok, ale jest to szyfrogram (GPG/OpenPGP).
 - `priority` nic nie zmienia, a `cancel` tylko pomija wpis: serwer nie ma wantlisty, z której mógłby coś usunąć ani kolejki do uporządkowania.
 - Brak stanu: jeśli blok zostanie ogłoszony po żądaniu, węzeł go nie dośle; pytający musi zapytać ponownie.
 - Tylko CIDv1; CIDv0 dostaje `DontHave`.

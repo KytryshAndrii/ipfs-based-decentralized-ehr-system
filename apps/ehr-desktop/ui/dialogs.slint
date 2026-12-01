@@ -7,7 +7,8 @@ export component DocumentDialog inherits Modal {
     in-out property <string> file-path;
     in-out property <string> file-name;
     in-out property <int> file-category;
-    in-out property <string> recipient;
+    in property <[string]> recipients;
+    in-out property <int> recipient-index;
     in property <[string]> categories;
     in property <string> valid-until;
     in property <string> status;
@@ -15,7 +16,7 @@ export component DocumentDialog inherits Modal {
     callback confirm-add();
     callback confirm-edit();
     title: root.modal == "add" ? "Udostępnij dokument" : "Nowa wersja dokumentu";
-    subtitle: root.modal == "add" ? "Plik zostanie podpisany i zaszyfrowany dla pacjenta i dla Ciebie." : root.file-name;
+    subtitle: root.modal == "add" ? "" : root.file-name;
     Text { text: "Plik"; font-size: 13px; }
     HorizontalLayout {
         spacing: 8px;
@@ -37,16 +38,12 @@ export component DocumentDialog inherits Modal {
         model: root.categories;
         current-index <=> root.file-category;
     }
-    if root.modal == "add": Field {
-        label: "Odbiorca (pacjent z Twoich kontaktów)";
-        text <=> root.recipient;
+    if root.modal == "add": Text { text: "Odbiorca"; font-size: 13px; }
+    if root.modal == "add": ComboBox {
+        model: root.recipients;
+        current-index <=> root.recipient-index;
     }
-    Text {
-        text: "Pacjent może odczytać i pobrać ten dokument.";
-        color: Palette.muted;
-        font-size: 13.5px;
-    }
-    Text { text: "Dostęp ważny do (automatycznie: 20 lat)"; font-size: 13px; }
+    Text { text: "Dostęp ważny do"; font-size: 13px; }
     Rectangle {
         height: 36px;
         background: #f4f4f4;
@@ -89,7 +86,7 @@ export component InviteDialog inherits Modal {
     in-out property <string> modal;
     in property <string> invite-text;
     title: "Zaproś pacjenta";
-    subtitle: "Przekaż pacjentowi to jednorazowe zaproszenie (ważne 1 godzinę): zaznacz tekst i skopiuj (Ctrl+A, Ctrl+C). Jego aplikacja połączy się z Twoim węzłem i wyśle wizytówkę; prośba pojawi się w „Prośby o kontakt”.";
+    subtitle: "Przekaż pacjentowi jednorazowe zaproszenie (ważne 1 godzinę).";
     TextEdit {
         height: 120px;
         text: root.invite-text;
@@ -114,7 +111,7 @@ export component ConnectDialog inherits Modal {
     in property <string> status;
     callback connect-doctor();
     title: "Dodaj lekarza";
-    subtitle: "Wklej zaproszenie otrzymane od lekarza (tekst zaczynający się od ehr1:).";
+    subtitle: "Zaproszenie od lekarza";
     TextEdit {
         height: 120px;
         text <=> root.connect-text;
@@ -147,7 +144,7 @@ export component AcceptDialog inherits Modal {
     callback accept-contact();
     callback reject-contact();
     title: "Prośba o kontakt";
-    subtitle: "Sprawdź dokument tożsamości pacjenta i popraw imię i nazwisko, jeśli trzeba.";
+    subtitle: "Sprawdź dokument tożsamości pacjenta.";
     Field {
         label: "Imię i nazwisko";
         text <=> root.accept-name;

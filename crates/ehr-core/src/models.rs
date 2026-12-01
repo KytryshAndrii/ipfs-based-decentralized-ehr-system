@@ -1,4 +1,4 @@
-use ehr_security::{Identity, Signed};
+use ehr_security::Identity;
 use ipfs_network::{NetworkCommand, StreamControl};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -105,8 +105,6 @@ pub struct Content {
 pub struct Extension {
     pub url: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub value_string: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value_date_time: Option<String>,
 }
 
@@ -177,7 +175,6 @@ pub struct IndexEntry {
     pub created_utc: u64,
     pub valid_until_utc: u64,
     pub prev_manifest_cid: Option<String>,
-    pub read_token: Signed,
 }
 
 #[derive(Clone, Debug)]

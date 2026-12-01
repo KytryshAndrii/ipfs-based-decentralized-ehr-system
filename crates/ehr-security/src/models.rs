@@ -3,30 +3,13 @@ use pgp::composed::{SignedPublicKey, SignedSecretKey};
 use serde::{Deserialize, Serialize};
 
 /// Signed payload: the exact JSON bytes (base64) + an Ed25519 node key signature over them.
-/// `Default` is an empty placeholder that never verifies.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Signed {
     pub v: u8,
     /// Signer DID; the public key is inside the DID.
     pub signer: String,
     pub payload: String,
     pub signature: String,
-}
-
-/// Token: a subset of the UCAN 1.0 Delegation fields. Times in Unix seconds, UTC.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Token {
-    pub iss: String,
-    pub aud: String,
-    pub sub: String,
-    pub cmd: String,
-    /// Document CIDs the token covers; an empty list = every document of `sub`.
-    pub pol: Vec<String>,
-    pub nonce: String,
-    pub nbf: u64,
-    pub exp: u64,
-    /// Proofs of the chain, embedded (instead of token CIDs as in UCAN 1.0).
-    pub prf: Vec<Signed>,
 }
 
 /// Contact card or invitation: DID + OpenPGP key + name, signed with the node key,
@@ -70,12 +53,4 @@ pub(crate) struct EncryptedKeyFile {
     pub(crate) salt: String,
     pub(crate) nonce: String,
     pub(crate) ciphertext: String,
-}
-
-/// Token verification context: trusted issuers (`/ehr/doc/issue` roots),
-/// a local list of revoked `nonce` values and the current UTC time.
-pub struct Verifier<'a> {
-    pub trusted_issuers: &'a [String],
-    pub revoked: &'a [String],
-    pub now: u64,
 }

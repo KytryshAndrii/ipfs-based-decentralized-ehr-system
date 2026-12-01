@@ -80,15 +80,5 @@ export component DocumentDetails inherits Rectangle {
                 Text { text: !root.preview-ready ? "zaszyfrowany, weryfikacja…" : root.doc-verified ? "zaszyfrowany, podpis zweryfikowany" : "zaszyfrowany, weryfikacja nieudana"; font-size: 13.5px; wrap: word-wrap; }
             }
         }
-        Rectangle {
-            height: 1px;
-            background: Palette.line;
-        }
-        Text {
-            text: root.is-doctor ? "Twoje uprawnienia: podgląd, pobranie, udostępnianie, edycja." : "Twoje uprawnienia: podgląd i pobranie.";
-            color: Palette.muted;
-            font-size: 13px;
-            wrap: word-wrap;
-        }
     }
 }

@@ -19,15 +19,7 @@ impl Cid {
 
         bytes.extend_from_slice(unsigned_varint::encode::u64(self.version, &mut varint_buf));
         bytes.extend_from_slice(unsigned_varint::encode::u64(self.codec, &mut varint_buf));
-        bytes.extend_from_slice(unsigned_varint::encode::u64(
-            self.multihash.code,
-            &mut varint_buf,
-        ));
-        bytes.extend_from_slice(unsigned_varint::encode::u64(
-            self.multihash.size as u64,
-            &mut varint_buf,
-        ));
-        bytes.extend_from_slice(&self.multihash.digest);
+        bytes.extend_from_slice(&self.multihash.to_bytes());
 
         bytes
     }

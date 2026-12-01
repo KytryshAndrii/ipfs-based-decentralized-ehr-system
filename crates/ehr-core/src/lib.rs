@@ -1,6 +1,6 @@
 //! EHR layer (M9): patient, document, manifest and a local CID index with file names.
 //! Files are exchanged as HL7 FHIR R5 (`DocumentReference`), documents are encrypted and
-//! signed with OpenPGP, permissions are UCAN (`ehr-security`). Shared by the CLI and the UI.
+//! signed with OpenPGP; the signed manifest is also the read permission. Shared by the CLI and the UI.
 pub mod app;
 pub mod consts;
 mod doctor;

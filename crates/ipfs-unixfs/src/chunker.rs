@@ -1,6 +1,6 @@
 //! Splits a file into fixed-size chunks (`size-N` in Kubo).
 //! Rabin was removed: EHR documents are ciphertext, where content-defined boundaries give
-//! no block reuse (reasoning: `docs/security-ucan-gpg-integration.md`, section 8).
+//! no block reuse (reasoning: `docs/security-gpg-integration.md`, section 8).
 use crate::consts::DEFAULT_CHUNK_BYTES;
 use crate::error::UnixfsError;
 use crate::models::{Chunker, Chunks};

@@ -1,14 +1,13 @@
 //! EHR models (FHIR R5), index and contacts, and finally a full run in one process:
 //! a doctor and two patients as separate libp2p nodes on localhost.
 use ehr_core::utils::{
-    add_years, date_text, file_name_with_extension, iso8601, patient_dht_server, safe_file_name,
-    size_text,
+    add_years, date_text, file_name_with_extension, iso8601, parse_iso8601, patient_dht_server,
+    safe_file_name, size_text, utc_now_secs,
 };
 use ehr_core::{
     Battery, Category, ContactKind, DocumentReference, EhrApp, EhrError, IndexEntry, NewDocument,
     Person, Role,
 };
-use ehr_security::Signed;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -26,6 +25,18 @@ fn utc_calendar_helpers() {
     assert_eq!(iso8601(leap_day), "2028-02-29T00:00:00Z");
     assert_eq!(iso8601(add_years(leap_day, 20)), "2048-02-29T00:00:00Z");
     assert_eq!(iso8601(add_years(leap_day, 1)), "2029-02-28T00:00:00Z");
+    // `valid-until` of the manifest is read back exactly, other forms are rejected.
+    assert_eq!(parse_iso8601("2026-11-18T09:12:00Z"), Some(NOW));
+    assert_eq!(parse_iso8601(&iso8601(leap_day)), Some(leap_day));
+    for wrong in [
+        "2026-02-31T00:00:00Z",
+        "2026-11-18 09:12:00Z",
+        "2026-11-18T09:12:00",
+        "-026-11-18T09:12:00Z",
+        "",
+    ] {
+        assert_eq!(parse_iso8601(wrong), None, "{wrong}");
+    }
     assert_eq!(size_text(41 * 1024), "41 KB");
     assert_eq!(size_text(1_468_006), "1,4 MB");
     assert_eq!(safe_file_name("../../etc/passwd"), "_.._etc_passwd");
@@ -49,12 +60,6 @@ fn entry() -> IndexEntry {
         created_utc: NOW,
         valid_until_utc: add_years(NOW, 20),
         prev_manifest_cid: Some("bafyprevious".into()),
-        read_token: Signed {
-            v: 1,
-            signer: "did:key:z6MkDoctor".into(),
-            payload: "e30".into(),
-            signature: "AA".into(),
-        },
     }
 }
 
@@ -85,17 +90,23 @@ fn manifest_is_a_fhir_r5_document_reference() {
     // No personal data of the patient in the manifest (only the DID).
     assert!(!json.to_string().contains("Kowalski"));
 
-    let back = manifest
-        .to_entry(3, "bafymanifest", NOW, entry.valid_until_utc)
-        .unwrap();
+    // The read permission is the manifest itself: `valid-until` comes back from the extension.
+    assert_eq!(
+        json["extension"][0]["valueDateTime"],
+        "2046-11-18T09:12:00Z"
+    );
+    let back = manifest.to_entry(3, "bafymanifest", NOW).unwrap();
     assert_eq!(back, entry);
+    let mut broken = manifest.clone();
+    broken.extension.clear();
+    assert!(broken.to_entry(3, "m", NOW).is_err());
 
     let mut broken = manifest.clone();
     broken.content[0].attachment.url = "https://example.org/x".into();
-    assert!(broken.to_entry(3, "m", NOW, 0).is_err());
+    assert!(broken.to_entry(3, "m", NOW).is_err());
     let mut broken = manifest;
     broken.resource_type = "Binary".into();
-    assert!(broken.to_entry(3, "m", NOW, 0).is_err());
+    assert!(broken.to_entry(3, "m", NOW).is_err());
 }
 
 #[test]
@@ -271,6 +282,12 @@ async fn doctor_issues_and_only_the_patient_reads_the_document() {
     let doctor_list = doctor.documents(Some(&anna.profile().did)).unwrap();
     assert_eq!(doctor_list[0].file_name, "Morfologia krwi.pdf");
     assert_eq!(doctor_node.open_document(&issued).await.unwrap(), content);
+    let mut expired = issued.clone();
+    expired.valid_until_utc = utc_now_secs();
+    assert!(matches!(
+        doctor_node.open_document(&expired).await,
+        Err(EhrError::Rejected(_))
+    ));
 
     // Patient: inbox -> manifest -> file name in the index -> decrypted file.
     let received = wait_for(|| {
@@ -285,7 +302,15 @@ async fn doctor_issues_and_only_the_patient_reads_the_document() {
     assert_eq!(list[0].file_name, "Morfologia krwi.pdf");
     assert_eq!(list[0].issuer_name, "dr Anna Malinowska");
     assert_eq!(list[0].category, Category::Lab);
+    // The 20-year validity reaches the patient through the signed manifest.
+    assert_eq!(list[0].valid_until_utc, issued.valid_until_utc);
     assert_eq!(anna_node.open_document(&list[0]).await.unwrap(), content);
+    let mut expired = list[0].clone();
+    expired.valid_until_utc = utc_now_secs();
+    assert!(matches!(
+        anna_node.open_document(&expired).await,
+        Err(EhrError::Rejected(_))
+    ));
     let output = dirs[1].path().join("pobrany.pdf");
     anna_node.save_document(&list[0], &output).await.unwrap();
     assert_eq!(std::fs::read(&output).unwrap(), content);
@@ -309,7 +334,7 @@ async fn doctor_issues_and_only_the_patient_reads_the_document() {
     stolen.patient_did = piotr.profile().did.clone();
     assert!(piotr_node.open_document(&stolen).await.is_err());
 
-    // The patient does not issue documents (U10).
+    // The patient does not issue documents.
     assert!(matches!(
         anna_node
             .issue_document(NewDocument {

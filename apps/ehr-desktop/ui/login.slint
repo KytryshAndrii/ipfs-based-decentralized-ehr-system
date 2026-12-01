@@ -32,10 +32,8 @@ export component LoginScreen inherits HorizontalLayout {
                             font-size: 25px;
                             color: #0d2150;
                         }
-                        Text {
-                            text: root.screen == "first"
-                                ? "Przy pierwszym uruchomieniu aplikacja tworzy Twój klucz tożsamości (" + (root.is-doctor ? "lekarz" : "pacjent") + "). Hasło go chroni; po jego utracie klucza nie da się odzyskać."
-                                : root.me-name;
+                        if root.screen != "first": Text {
+                            text: root.me-name;
                             color: Palette.muted;
                             font-size: 13.5px;
                             wrap: word-wrap;

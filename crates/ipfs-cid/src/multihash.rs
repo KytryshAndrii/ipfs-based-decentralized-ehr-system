@@ -26,4 +26,17 @@ impl Multihash {
             digest,
         })
     }
+
+    /// Binary multihash: varint code, varint digest length, digest (also the DHT record key).
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut bytes = Vec::with_capacity(self.digest.len() + 4);
+        let mut varint_buf = unsigned_varint::encode::u64_buffer();
+        bytes.extend_from_slice(unsigned_varint::encode::u64(self.code, &mut varint_buf));
+        bytes.extend_from_slice(unsigned_varint::encode::u64(
+            self.size as u64,
+            &mut varint_buf,
+        ));
+        bytes.extend_from_slice(&self.digest);
+        bytes
+    }
 }

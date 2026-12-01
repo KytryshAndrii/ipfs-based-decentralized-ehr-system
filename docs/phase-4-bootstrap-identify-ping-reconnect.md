@@ -6,7 +6,7 @@
 **Repozytorium:** https://github.com/KytryshAndrii/decentralized-ehr
 **Status:** połączenie Rust ↔ Rust na dwóch komputerach potwierdzone; wykrywanie i odzyskiwanie połączenia demonstrowane; test Rust ↔ Kubo historycznie przeszedł, lecz po zmianach CLI wymaga ponownego potwierdzenia; nie wszystkie zmiany lokalne muszą być wypchnięte do publicznej gałęzi.
 
-> **Zasada terminologiczna:** aż do wdrożenia mechanizmów uwierzytelniania i autoryzacji (rozważane UCAN i GPG/OpenPGP) nie przypisujemy uczestnikom sieci ról „pacjent”, „lekarz” ani „placówka”. Stosujemy nazwy **Host A**, **Host B**, **node**, **peer**, **host** lub **user**. Fedora może być umownie domyślnym hostem bootstrap, a nie autorytatywnym „serwerem szpitala”.
+> **Zasada terminologiczna:** aż do wdrożenia mechanizmów uwierzytelnienia i autoryzacji (rozważane GPG/OpenPGP) nie przypisujemy uczestnikom sieci ról „pacjent”, „lekarz” ani „placówka”. Stosujemy nazwy **Host A**, **Host B**, **node**, **peer**, **host** lub **user**. Fedora może być umownie domyślnym hostem bootstrap, a nie autorytatywnym „serwerem szpitala”.
 
 ## 1. Cel etapu i kryteria akceptacji
 
@@ -480,7 +480,7 @@ W repozytorium nazwy targetów należy potwierdzić w `test-runner/Cargo.toml`; 
 2. **Brak Bitswap:** Identify i Ping nie przesyłają dokumentacji ani bloków EHR.
 3. **Brak NAT traversal i relay:** WSL2 wymaga przekierowania portu albo innego rozwiązania dostępności przychodzącej.
 4. **Brak ról i autoryzacji EHR:** Ed25519 i Noise identyfikują peera kryptograficznie, ale nie określają, czy jest lekarzem, pacjentem ani jakie ma prawa.
-5. **UCAN i GPG/OpenPGP:** rozważane jako mechanizmy przyszłego modelu delegowania uprawnień, podpisów i wymiany zaufania; nie zostały w Phase 4 zintegrowane ani ostatecznie wybrane.
+5. **GPG/OpenPGP:** rozważane jako mechanizm przyszłego modelu podpisów i wymiany zaufania; nie został w Phase 4 zintegrowany ani ostatecznie wybrany.
 6. **Szyfrowanie w spoczynku:** Noise chroni połączenie, ale nie szyfruje automatycznie lokalnych plików EHR.
 7. **Stały bootstrap:** adres `192.168.1.125` zależy od prywatnej sieci testowej, a PeerId od trwałego klucza. Należy zadbać o stabilne adresy lub przyszły discovery.
 8. **Timeout i backoff:** retry nie gwarantuje sukcesu; możliwe są wyścigi przy jednoczesnym Dial, retransmisje prób i czasowa niedostępność hosta.

@@ -2,7 +2,7 @@
 
 > **Stan dokumentacji:** 16.11.2026. Testy jednostkowe, integracyjne (procesy `ehr-cli`) oraz interoperacyjności Rust ↔ Kubo 0.43.1 zostały uruchomione i **zakończyły się powodzeniem** (§8).
 >
-> **Zmiana w M9 (18.11.2026): chunker Rabina usunięty z kodu.** Wszystkie pliki są dzielone stałym chunkerem `size-262144`, bo dokumenty EHR są szyfrogramami (uzasadnienie: `docs/security-ucan-gpg-integration.md` §8, `docs/phase-9-ehr-delivery-plan.md` krok R). Usunięto `Chunker::Rabin`, `Chunker::for_path`, tablice i stałe Rabina oraz testy CID Rabina. Opis Rabina w §2, §4, §5 i §10 zostaje jako historia decyzji. Rust nadal **czyta** pliki Kubo zrobione Rabinem (scenariusz C skryptu interop, PASS 18.11.2026).
+> **Zmiana w M9 (18.11.2026): chunker Rabina usunięty z kodu.** Wszystkie pliki są dzielone stałym chunkerem `size-262144`, bo dokumenty EHR są szyfrogramami (uzasadnienie: `docs/security-gpg-integration.md` §8, `docs/phase-9-ehr-delivery-plan.md` krok R). Usunięto `Chunker::Rabin`, `Chunker::for_path`, tablice i stałe Rabina oraz testy CID Rabina. Opis Rabina w §2, §4, §5 i §10 zostaje jako historia decyzji. Rust nadal **czyta** pliki Kubo zrobione Rabinem (scenariusz C skryptu interop, PASS 18.11.2026).
 
 ## 1. Cel i zakres
 
@@ -35,7 +35,7 @@ Wymaganie brzmiało: dag-pb, „albo dag-cbor, jeżeli to możliwe”. Techniczn
 2. **CID nie dałoby się porównać z Kubo.** Przy dag-pb `ehr-cli add` i `ipfs add` dają ten sam CID, co jest najmocniejszym możliwym testem zgodności (§8).
 3. **dag-cbor nic tu nie daje.** Liście raw i tak nie zależą od kodeka, a węzły pośrednie to tylko lista linków.
 
-dag-cbor pozostaje właściwym wyborem dla **metadanych**: manifestów i rejestru EHR (M9) oraz tokenów UCAN (UCAN 1.0 jest kodowany w dag-cbor).
+dag-cbor pozostaje właściwym wyborem dla **metadanych**: manifestów i rejestru EHR (M9).
 
 ## 4. Reużycie bloków i brak dopełniania
 

@@ -95,7 +95,7 @@ pub(crate) fn reload(state: &Arc<State>, ui: &Weak<AppWindow>) {
                 Role::Patient => "Moje dokumenty".into(),
             };
             let note = match (app.role(), docs.first()) {
-                (Role::Patient, _) => format!("tylko odczyt · {}", documents_label(docs.len())),
+                (Role::Patient, _) => documents_label(docs.len()),
                 (Role::Doctor, Some(last)) => {
                     format!(
                         "{} · zmiana {}",

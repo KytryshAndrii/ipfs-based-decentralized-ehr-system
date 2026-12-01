@@ -68,6 +68,20 @@ pub fn iso8601(secs: u64) -> String {
     )
 }
 
+/// Inverse of `iso8601`: exactly `YYYY-MM-DDTHH:MM:SSZ` (UTC) to Unix seconds; `None` otherwise.
+pub fn parse_iso8601(text: &str) -> Option<u64> {
+    // Fixed length keeps every field at most 4 digits, so the arithmetic cannot overflow.
+    if text.len() != 20 {
+        return None;
+    }
+    let field = |range: std::ops::Range<usize>| text.get(range)?.parse::<i64>().ok();
+    let days = days_from_civil(field(0..4)?, field(5..7)?, field(8..10)?);
+    let secs = days * DAY_SECS + field(11..13)? * 3600 + field(14..16)? * 60 + field(17..19)?;
+    let secs = u64::try_from(secs).ok()?;
+    // Formatting back rejects separators, signs and out-of-range fields (e.g. 31.02).
+    (iso8601(secs) == text).then_some(secs)
+}
+
 /// Date to show, e.g. `18.11.2026`.
 pub fn date_text(secs: u64) -> String {
     let ((year, month, day), _) = split(secs);
@@ -84,7 +98,7 @@ pub fn size_text(bytes: u64) -> String {
 }
 
 /// MIME type from the extension, for `contentType` and the UI preview.
-pub fn media_type_for(file_name: &str) -> &'static str {
+pub(crate) fn media_type_for(file_name: &str) -> &'static str {
     let extension = file_name
         .rsplit_once('.')
         .map(|(_, ext)| ext.to_ascii_lowercase());
@@ -170,7 +184,7 @@ pub fn patient_dht_server(battery: Option<crate::models::Battery>, current: bool
 
 /// First battery in `/sys/class/power_supply`; "Full" means plugged in, so it counts as charging.
 /// shortcut: Linux and WSL2 only, other systems read no battery (patient stays DHT client).
-pub fn read_battery() -> Option<crate::models::Battery> {
+pub(crate) fn read_battery() -> Option<crate::models::Battery> {
     let read = |path: std::path::PathBuf| std::fs::read_to_string(path).ok();
     std::fs::read_dir(crate::consts::POWER_SUPPLY_DIR)
         .ok()?
@@ -191,6 +205,18 @@ pub fn read_battery() -> Option<crate::models::Battery> {
 pub(crate) fn ensure_fresh(created_utc: u64) -> Result<(), crate::error::EhrError> {
     if utc_now_secs().abs_diff(created_utc) > crate::consts::REQUEST_MAX_AGE_SECS {
         return Err(crate::error::EhrError::Rejected("stale request".into()));
+    }
+    Ok(())
+}
+
+/// The 20-year `valid-until` from the signed manifest has not passed (both roles).
+pub(crate) fn ensure_valid(
+    entry: &crate::models::IndexEntry,
+) -> Result<(), crate::error::EhrError> {
+    if utc_now_secs() >= entry.valid_until_utc {
+        return Err(crate::error::EhrError::Rejected(
+            "read permission expired".into(),
+        ));
     }
     Ok(())
 }

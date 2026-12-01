@@ -33,7 +33,7 @@ During node start also:\n\
   doc update <#|file name> <absolute-file> --patient <name|DID>\n\
   doc open <#|file name> <absolute-output> --patient <name|DID>\n\
 Documents are signed and encrypted (OpenPGP) for the patient and the doctor, imported as\n\
-UnixFS and announced; the patient's read permission (UCAN) is valid for 20 years."
+UnixFS and announced; the signed manifest gives the patient read access for 20 years."
         ),
         Role::Patient => format!(
             "{common}\

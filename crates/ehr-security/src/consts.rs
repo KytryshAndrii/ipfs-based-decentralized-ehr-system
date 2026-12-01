@@ -2,10 +2,7 @@
 pub const ED25519_MULTICODEC: [u8; 2] = [0xed, 0x01];
 pub const DID_KEY_PREFIX: &str = "did:key:z";
 
-pub const CMD_DOC_ISSUE: &str = "/ehr/doc/issue";
-pub const CMD_DOC_READ: &str = "/ehr/doc/read";
-
-/// Format version of tokens and envelopes.
+/// Format version of signed envelopes.
 pub const ENVELOPE_VERSION: u8 = 1;
 
 /// Key store files in the `keys/` folder.

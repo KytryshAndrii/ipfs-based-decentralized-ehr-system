@@ -11,15 +11,15 @@ use crate::utils::{document_valid_until, ensure_fresh, pin_dag, utc_now_secs};
 use crate::wire::{read_frame, read_signed};
 use ehr_security::pgp::encrypt_and_sign;
 use ehr_security::utils::random_id;
-use ehr_security::{ContactCard, Signed, Token, peer_id_from_did};
+use ehr_security::{ContactCard, Signed, peer_id_from_did};
 use ipfs_store::PersistentBlockstore;
 use ipfs_unixfs::Chunker;
 use libp2p::{PeerId, Stream};
 use std::path::{Path, PathBuf};
 
 impl EhrNode {
-    /// Issuing: sign + encrypt for {patient, doctor}, UnixFS (fixed chunks), UCAN token
-    /// `/ehr/doc/read` for 20 years, encrypted FHIR manifest, pin, provide, index, replica.
+    /// Issuing: sign + encrypt for {patient, doctor}, UnixFS (fixed chunks), signed and encrypted
+    /// FHIR manifest (the patient's read permission for 20 years), pin, provide, index, replica.
     pub async fn issue_document(&self, document: NewDocument) -> Result<IndexEntry, EhrError> {
         self.app.require(Role::Doctor)?;
         let now = utc_now_secs();
@@ -40,8 +40,6 @@ impl EhrNode {
             created_utc: now,
             valid_until_utc: document_valid_until(now),
             prev_manifest_cid: None,
-            // The token is created in `publish`, once the ciphertext CID is known.
-            read_token: Signed::default(),
         };
         self.publish(entry, document.path).await
     }
@@ -92,16 +90,6 @@ impl EhrNode {
             let store = PersistentBlockstore::open_in(&app.data_dir)?;
             let document = ipfs_unixfs::add_file(&store, sealed.as_slice(), Chunker::fixed())?;
             entry.doc_cid = document.root.to_string_base32();
-            // The `issue` root is valid as long as reading, so the chain never expires earlier.
-            let root = Token::issue_root(identity, entry.created_utc, entry.valid_until_utc)?;
-            entry.read_token = Token::delegate_read(
-                identity,
-                &root,
-                &entry.patient_did,
-                &entry.doc_cid,
-                entry.created_utc,
-                entry.valid_until_utc,
-            )?;
             let manifest = serde_json::to_vec(&DocumentReference::from_entry(&entry)?)?;
             let sealed = encrypt_and_sign(&manifest, identity, &recipients)?;
             let manifest = ipfs_unixfs::add_file(&store, sealed.as_slice(), Chunker::fixed())?;

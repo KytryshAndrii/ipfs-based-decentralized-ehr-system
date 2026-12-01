@@ -1,7 +1,7 @@
 //! Document preview, download, issuing and new versions.
 use crate::AppWindow;
 use crate::models::{Session, State};
-use crate::utils::{download_path, picked_file, preview, selected_name, status};
+use crate::utils::{download_path, picked_file, preview, status, strings};
 use crate::view::reload;
 use ehr_core::utils::{date_text, document_valid_until, utc_now_secs};
 use ehr_core::{Category, IndexEntry, NewDocument};
@@ -79,8 +79,17 @@ pub(crate) fn register(window: &AppWindow, state: &Arc<State>) {
         move || {
             let Some(window) = ui.upgrade() else { return };
             let view = state.view();
-            let name = selected_name(&view.people, view.selected_person.as_deref());
-            window.set_recipient(name.into());
+            let names = view
+                .people
+                .iter()
+                .map(|contact| contact.person.display_name().to_owned());
+            window.set_recipients(strings(names));
+            // The patient selected on the left; the list is by index, so equal names do not clash.
+            let selected = view
+                .selected_person
+                .as_ref()
+                .and_then(|did| view.people.iter().position(|contact| &contact.did == did));
+            window.set_recipient_index(selected.unwrap_or(0) as i32);
             window.set_file_path("".into());
             window.set_file_name("".into());
             window.set_file_category(0);
@@ -101,22 +110,9 @@ pub(crate) fn register(window: &AppWindow, state: &Arc<State>) {
                 .get(window.get_file_category().max(0) as usize)
                 .copied()
                 .unwrap_or(Category::Other);
-            let recipient = window.get_recipient().trim().to_owned();
-            // The selected patient by DID: two people with the same name do not block sending.
-            let selected = {
-                let view = state.view();
-                view.selected_person.as_ref().and_then(|did| {
-                    view.people
-                        .iter()
-                        .find(|contact| {
-                            &contact.did == did && contact.person.display_name() == recipient
-                        })
-                        .cloned()
-                })
-            };
-            let patient = match selected.map_or_else(|| session.app.find_patient(&recipient), Ok) {
-                Ok(patient) => patient,
-                Err(error) => return window.set_status(format!("Odbiorca: {error}").into()),
+            let index = window.get_recipient_index().max(0) as usize;
+            let Some(patient) = state.view().people.get(index).cloned() else {
+                return window.set_status("Wybierz odbiorcę.".into());
             };
             let Some(path) = picked_file(&window) else {
                 return;

@@ -52,7 +52,8 @@ export component AppWindow inherits Window {
     in-out property <string> file-path;
     in-out property <string> file-name;
     in-out property <int> file-category: 0;
-    in-out property <string> recipient;
+    in property <[string]> recipients;
+    in-out property <int> recipient-index: 0;
     in property <string> valid-until;
     in property <string> accept-did;
     in-out property <string> accept-name;
@@ -136,7 +137,8 @@ export component AppWindow inherits Window {
         file-path <=> root.file-path;
         file-name <=> root.file-name;
         file-category <=> root.file-category;
-        recipient <=> root.recipient;
+        recipients: root.recipients;
+        recipient-index <=> root.recipient-index;
         categories: root.categories;
         valid-until: root.valid-until;
         status: root.status;

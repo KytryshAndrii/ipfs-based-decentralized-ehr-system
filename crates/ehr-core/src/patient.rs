@@ -10,11 +10,11 @@ use crate::models::{
 };
 use crate::node::{blocking, network};
 use crate::store::ContactKind;
-use crate::utils::{patient_dht_server, read_battery, utc_now_secs};
+use crate::utils::{ensure_valid, patient_dht_server, read_battery, utc_now_secs};
 use crate::wire::read_frame;
 use ehr_security::pgp::decrypt_and_verify;
 use ehr_security::utils::random_id;
-use ehr_security::{ContactCard, Signed, Token, Verifier, peer_id_from_did};
+use ehr_security::{ContactCard, Signed, peer_id_from_did};
 use ipfs_network::{BootstrapPeer, DhtMode, NetworkCommand};
 use ipfs_store::PersistentBlockstore;
 use std::sync::atomic::Ordering;
@@ -156,32 +156,25 @@ impl EhrNode {
         Ok(received)
     }
 
-    /// Manifest: fetch, decrypt, doctor's signature, read token for me, consistency.
+    /// Manifest: fetch, decrypt, doctor's signature, issued by this doctor for me, still valid.
     async fn receive(&self, item: &InboxItem, doctor: &Contact) -> Result<IndexEntry, EhrError> {
         let sealed = self.read_file(&item.manifest_cid).await?;
         let doctor_pgp = ContactCard::from_text(&doctor.card)?.pgp;
         let manifest = decrypt_and_verify(&sealed, &self.app.identity, &doctor_pgp)?;
         let document: DocumentReference = serde_json::from_slice(&manifest)?;
-        let entry = document.to_entry(item.seq, &item.manifest_cid, item.created_utc, 0)?;
-        if entry.patient_did != self.app.profile.did || entry.issuer_did != doctor.did {
-            return Err(EhrError::Rejected(
-                "manifest for another patient or issuer".into(),
-            ));
+        let entry = document.to_entry(item.seq, &item.manifest_cid, item.created_utc)?;
+        if entry.issuer_did != doctor.did {
+            return Err(EhrError::Rejected("manifest of another issuer".into()));
         }
-        let token = self.verify_read(&entry)?;
-        Ok(IndexEntry {
-            valid_until_utc: token.exp,
-            ..entry
-        })
+        self.ensure_readable(&entry)?;
+        Ok(entry)
     }
 
-    pub(crate) fn verify_read(&self, entry: &IndexEntry) -> Result<Token, EhrError> {
-        let trusted = [entry.issuer_did.clone()];
-        Ok(Verifier {
-            trusted_issuers: &trusted,
-            revoked: &[],
-            now: utc_now_secs(),
+    /// Read permission from the signed manifest: issued for this patient, `valid-until` not passed.
+    pub(crate) fn ensure_readable(&self, entry: &IndexEntry) -> Result<(), EhrError> {
+        if entry.patient_did != self.app.profile.did {
+            return Err(EhrError::Rejected("document of another patient".into()));
         }
-        .verify_read(&entry.read_token, &self.app.profile.did, &entry.doc_cid)?)
+        ensure_valid(entry)
     }
 }

@@ -2,7 +2,7 @@
 
 > **Stan:** 18.11.2026. To jest **plan dla osoby (lub agenta), która będzie to implementować**. Nic z sekcji „Do zbudowania” nie istnieje w kodzie. Fragmenty kodu to **szkice nieskompilowane**, pokazują intencję i kształt API, nie gotowe rozwiązanie. Miejsca oznaczone *(do weryfikacji)* trzeba sprawdzić w kodzie lub dokumentacji biblioteki przed użyciem.
 >
-> Ten dokument łączy: `docs/security-ucan-gpg-integration.md` (UCAN + OpenPGP), `docs/phase-8-unixfs.md` (pliki w IPFS) i `docs/phase-7-bitswap-client.md` (pobieranie). Czytaj je w tej kolejności, jeśli czegoś brakuje.
+> Ten dokument łączy: `docs/security-gpg-integration.md` (OpenPGP, prawo odczytu z manifestu), `docs/phase-8-unixfs.md` (pliki w IPFS) i `docs/phase-7-bitswap-client.md` (pobieranie). Czytaj je w tej kolejności, jeśli czegoś brakuje.
 
 ## 1. Cel i założenia (decyzje autora, nie do zmiany bez pytania)
 
@@ -13,11 +13,11 @@
 | Z1 | **Placówka i lekarz to jeden węzeł** (uproszczenie na potrzeby pracy dyplomowej). Jeden klucz, jeden adres, jeden korzeń zaufania. |
 | Z2 | **Pacjent ma tylko odczyt i pobranie.** Nie wystawia, nie zmienia, nie udostępnia, nie nadaje uprawnień nikomu (w tym lekarzowi). Tylko lekarz pisze, zmienia, czyta, pobiera, wysyła. |
 | Z3 | **Szyfrowanie przed haszowaniem:** plik jest podpisany i zaszyfrowany (OpenPGP), dopiero szyfrogram trafia do `ipfs_unixfs::add_file`. Crate'y `ipfs-*` nie wiedzą o kluczach. |
-| Z4 | **Tylko stały chunker** (`size-262144`). Rabin jest do usunięcia: szyfrogram jest losowy, więc Rabin nic nie daje, a kosztuje czas i bloki. Uzasadnienie: sekcja 8 `security-ucan-gpg-integration.md`. |
+| Z4 | **Tylko stały chunker** (`size-262144`). Rabin jest do usunięcia: szyfrogram jest losowy, więc Rabin nic nie daje, a kosztuje czas i bloki. Uzasadnienie: sekcja 8 `security-gpg-integration.md`. |
 | Z5 | **Pacjent nie szuka niczego.** Adres węzła lekarza/placówki dostaje na „wizytówce” przy rejestracji i z niego korzysta jako z bootstrapu i dostawcy. Żadnego wyszukiwania w DHT. |
 | Z6 | **Pacjent widzi nazwy plików, nie CID.** Jeden indeks (sekcja 6) mapuje nazwę pliku na CID; CID nie pojawia się w interfejsie użytkownika. |
 | Z7 | **Imiona, nazwiska i nazwy plików nigdy nie trafiają do IPFS ani DHT otwartym tekstem.** Nazwa pliku jest wewnątrz zaszyfrowanego manifestu (sekcja 5.2). |
-| Z8 | Szyfrowanie klucza prywatnego węzła, odzyskiwanie po utracie telefonu, unieważnianie delegacji w sieci: **poza zakresem**. |
+| Z8 | Szyfrowanie klucza prywatnego węzła, odzyskiwanie po utracie telefonu, cofanie dostępu w sieci: **poza zakresem**. |
 
 ## 2. Co już działa (nie przepisywać, używać)
 
@@ -47,24 +47,25 @@ Zasady, które łatwo złamać (przeczytaj przed zmianą kodu):
  │ klucz węzła -> DID + PeerId           │            │ klucz węzła, adres /ip4/X/tcp/4101/p2p/<D> │
  │ wizytówka pacjenta:                   │ QR / tekst │ data/contacts.leveldb:                     │
  │   DID + publiczny klucz OpenPGP       │ ─────────► │   DID -> imię, nazwisko, klucz PGP         │
- │ wizytówka lekarza:                    │ ◄───────── │ łańcuch /ehr/doc/issue (sam sobie)         │
+ │ wizytówka lekarza:                    │ ◄───────── │                                            │
  │   adres węzła lekarza                 │            └────────────────────────────────────────────┘
  └───────────────────────────────────────┘
 
  BADANIE WYKONANE (węzeł lekarza)
    1. podpis OpenPGP lekarza -> szyfrowanie dla {pacjent, lekarz} -> szyfrogram
    2. add_file (stały chunker)                      -> CID_doc
-   3. token UCAN /ehr/doc/read, aud = DID pacjenta  -> CID_ucan
-   4. manifest (ZASZYFROWANY dla pacjenta i lekarza) {nazwa pliku, CID_doc, ...} -> CID_manifest
-   5. provide: bloki dokumentu, tokenu, manifestu
-   6. wpis w indeksie lekarza (sekcja 6) + skrzynka pacjenta
+   3. manifest (PODPISANY i ZASZYFROWANY dla pacjenta i lekarza) {nazwa pliku, CID_doc,
+      subject = DID pacjenta, valid-until, ...} -> CID_manifest
+   4. provide: bloki dokumentu i manifestu
+   5. wpis w indeksie lekarza (sekcja 6) + skrzynka pacjenta
 
  PACJENT OTWIERA APLIKACJĘ (albo sprawdza co N sekund)
    PACJENT ──── dzwoni do węzła lekarza (adres z wizytówki) ────► LEKARZ
    /ehr/inbox/1.0.0: „co masz dla DID <ja>?”
    ◄──────── podpisana lista [wpis indeksu: CID_manifest, utworzono, ...] ────────
-   weryfikacja podpisu odpowiedzi i tokenu (aud = ja, exp)
-   fetch CID_manifest -> odszyfrowanie -> nazwa pliku -> wpis w indeksie pacjenta
+   weryfikacja podpisu odpowiedzi
+   fetch CID_manifest -> odszyfrowanie -> podpis lekarza, subject = ja, valid-until
+     -> nazwa pliku -> wpis w indeksie pacjenta
    „Wynik krwi 2026-11-18.pdf” widoczny na liście
    doc open „Wynik krwi...” -> fetch CID_doc -> odszyfrowanie -> weryfikacja podpisu -> plik
 ```
@@ -76,9 +77,9 @@ apps/ehr-cli              komendy: contact, doc, inbox, identity; serwisy
    │
 crates/ehr-core           manifest, indeks plików, protokół skrzynki (logika), kontakty
    │
-crates/ehr-security       did:key, UCAN (token, łańcuch), OpenPGP, lista zaufanych
+crates/ehr-security       did:key, OpenPGP, wizytówki, podpisane wiadomości
    │
-ipfs-unixfs / ipfs-bitswap / ipfs-network / ipfs-store / ipfs-cid   BEZ ZMIAN (poza punktem 4.5)
+ipfs-unixfs / ipfs-bitswap / ipfs-network / ipfs-store / ipfs-cid   BEZ ZMIAN (poza punktem 4.4)
 ```
 
 ## 4. Do zbudowania (w tej kolejności)
@@ -109,18 +110,11 @@ Test: wizytówka ze zmienionym bajtem `pgp_public` jest odrzucona.
 
 Test: szyfrogram z aplikacji da się odszyfrować zwykłym `gpg --decrypt` i odwrotnie; ten sam plik zaszyfrowany dwa razy daje różne CID (oczekiwane).
 
-### 4.3. `ehr-security::ucan` (token i weryfikator)
-
-- Własny, minimalny weryfikator (decyzja w `security-ucan-gpg-integration.md`, sekcja 4.2): pola `iss`, `aud`, `sub`, `cmd`, `pol`, `exp`, `nbf`, `nonce`, podpis kluczem węzła (`libp2p-identity`).
-- Polecenia tylko: `/ehr/doc/issue` (lekarz, korzeń = własny klucz węzła placówki, lista zaufanych), `/ehr/doc/read` (od lekarza dla pacjenta).
-- **Reguła Z2:** token `read` jest ważny tylko, gdy `iss` ma własny łańcuch `issue`. Token podpisany przez pacjenta jest odrzucany.
-- Testy U01–U11 z `security-ucan-gpg-integration.md`, sekcja 9.
-
-### 4.4. `ehr-core`: manifest i indeks
+### 4.3. `ehr-core`: manifest i indeks
 
 Manifest (sekcja 5.2) i indeks (sekcja 6). Zastąp szablon `ehr-core::add`. Baza indeksu i kontaktów: **osobne katalogi LevelDB** (`data/index.leveldb`, `data/contacts.leveldb`) otwierane przez istniejący `LevelDbDatastore`, z własnymi prefiksami (wzór: `ipfs-store/src/namespace.rs`).
 
-### 4.5. Protokół skrzynki `/ehr/inbox/1.0.0`
+### 4.4. Protokół skrzynki `/ehr/inbox/1.0.0`
 
 Mały protokół „pytanie, odpowiedź” na strumieniu libp2p (jak Bitswap używa `libp2p-stream`). *(Do weryfikacji: czy dodać drugi `libp2p_stream::Behaviour` do `NetworkBehaviour` w `ipfs-network`, czy użyć `libp2p-request-response`; zmiana w `ipfs-network` ma się ograniczyć do wystawienia generycznego uchwytu strumieni, a logika protokołu leży w `ehr-core`.)*
 
@@ -134,7 +128,7 @@ Odpowiedź (lekarz -> pacjent): { entries: [ { seq, manifest_cid, created_utc } 
 - Limit: maks. N wpisów na odpowiedź i rozmiar wiadomości (jak `MAX_MESSAGE_BYTES` w Bitswap).
 - **Nazw plików nie ma w odpowiedzi**: są w zaszyfrowanym manifeście, który pacjent pobiera przez `fetch`. Odpowiedź zawiera tylko CID (kanał libp2p jest szyfrowany Noise, ale nie zakładamy, że odpowiedź jest tajna).
 
-### 4.6. Komendy `doc` w CLI
+### 4.5. Komendy `doc` w CLI
 
 Podział (decyzja DEC1, sekcja 11): komendy wymagające sieci i bazy bloków działają **wewnątrz uruchomionego węzła** jako polecenia stdin (jak dziś `provide`, `fetch`); komendy tylko lokalne są zwykłymi komendami CLI. Dzięki temu jest jeden właściciel bazy bloków i nie ma rywalizacji o blokadę LevelDB.
 
@@ -159,7 +153,6 @@ ehr-cli doc list [--patient <DID|nazwisko>]                           # tabela z
 |---|---|---|
 | szyfrogram dokumentu (UnixFS) | losowe bajty | nie |
 | manifest (UnixFS, **szyfrogram**) | patrz 5.2, zaszyfrowany dla pacjenta i lekarza | nie, dopóki nie odszyfrowany |
-| token UCAN `read` | `iss`, `aud` (DID), `pol` (CID dokumentu), `exp` | DID są pseudonimami; **bez imion** |
 
 ### 5.2. Manifest (po odszyfrowaniu)
 
@@ -176,7 +169,7 @@ ehr-cli doc list [--patient <DID|nazwisko>]                           # tabela z
   "iss_name": "Poradnia Kardiologiczna",  // wyświetlana pacjentowi
   "created_utc": 1795000000,
   "prev": null,                   // CID poprzedniej wersji manifestu albo null
-  "read_token": "bafy..."         // CID tokenu UCAN
+  "valid_until_utc": 2426152000   // koniec prawa odczytu (created_utc + 20 lat), UTC
 }
 ```
 
@@ -204,7 +197,7 @@ IndexEntry {
   issuer_did: String, issuer_name: String,
   created_utc: u64,
   prev_manifest_cid: Option<String>,
-  status: Verified | Unverified   // czy łańcuch UCAN i podpis lekarza zweryfikowane
+  status: Verified | Unverified   // czy podpis lekarza zweryfikowany
 }
 ```
 
@@ -259,9 +252,9 @@ pacjent> doc open 1 /home/pacjent/krew.pdf
 
 | Poziom | Co |
 |---|---|
-| Jednostkowe `ehr-security` | wizytówka (poprawna, zmieniona), did:key <-> PeerId, szyfrowanie wielu odbiorców, odszyfrowanie `gpg`, U01–U11 (UCAN) |
+| Jednostkowe `ehr-security` | wizytówka (poprawna, zmieniona), did:key <-> PeerId, szyfrowanie wielu odbiorców, odszyfrowanie `gpg`, podpisana koperta wiadomości |
 | Jednostkowe `ehr-core` | manifest (kodowanie), indeks (kolejność `seq`, ostatnia wersja per `doc_id`, zdublowane nazwy), odpowiedź skrzynki tylko dla właściwego DID |
-| Integracyjne (`test-runner`) | trzy procesy `ehr-cli`: lekarz, pacjent A, pacjent B. Pacjent A po `inbox sync` widzi tylko swoje pliki; B nie widzi plików A (T05); B z CID szyfrogramu A nie odszyfruje; pacjent nie wystawi ani nie przekaże dokumentu (T08, U09, U10) |
+| Integracyjne (`test-runner`) | trzy procesy `ehr-cli`: lekarz, pacjent A, pacjent B. Pacjent A po `inbox sync` widzi tylko swoje pliki; B nie widzi plików A (T05); B z CID szyfrogramu A nie odszyfruje; pacjent nie wystawi ani nie przekaże dokumentu (T08) |
 | Interop | szyfrogram otwiera się w `gpg`; CID szyfrogramu zgodny z `ipfs add --cid-version=1 --raw-leaves --chunker=size-262144` |
 
 ## 9. Zasady pracy (jak w reszcie repozytorium)
@@ -278,7 +271,7 @@ pacjent> doc open 1 /home/pacjent/krew.pdf
 - Węzeł lekarza musi mieć adres osiągalny dla pacjenta (publiczny IP albo przekierowanie portu); pacjent za NAT sam dzwoni, więc to nie przeszkadza.
 - Utrata klucza prywatnego pacjenta oznacza utratę dostępu do dokumentów (Z8: poza zakresem).
 - Cofnięcie dostępu nie odbiera pobranych kopii.
-- `status: Unverified` pojawia się, gdy łańcuch UCAN lub podpis lekarza nie przeszły weryfikacji; interfejs musi to pokazać, a nie ukrywać.
+- `status: Unverified` pojawia się, gdy podpis lekarza nie przeszedł weryfikacji; interfejs musi to pokazać, a nie ukrywać.
 
 ## 11. Decyzje (rozstrzygnięte; nie pytaj ponownie, chyba że kod temu przeczy)
 
@@ -287,9 +280,9 @@ pacjent> doc open 1 /home/pacjent/krew.pdf
 | DEC1 | `doc issue`, `doc update`, `inbox sync`, `doc open` to **polecenia stdin węzła** (wzór: `stdin_commands` w `apps/ehr-cli/src/main.rs`). `doc list`, `contact add`, `identity ...` to zwykłe komendy offline. Powód: węzeł jest jedynym właścicielem bazy bloków (problem blokady LevelDB). Odpowiedzi wypisuj jako linie `[DOC] ...`, `[INBOX] ...`, `[DOC_FAILED] ...`, żeby `test-runner` mógł czekać na wzorzec (zob. `test-runner/src/node_process.rs`). |
 | DEC2 | Klucz PGP generuje `ehr-cli identity init` w `data/keys/pgp-secret.asc` (katalog `0700`, plik `0600`), bez hasła (Z8). Klucz węzła zostaje tam, gdzie jest (`./tmp/node-key.pb`). |
 | DEC3 | `contact add` z wizytówką **lekarza** zapisuje jego adres i DID w `data/contacts.leveldb` pod prefiksem `/doctor/`. `node start` bez argumentów bootstrapu używa tego adresu zamiast domyślnego (zmiana w `NetworkService::node_config`); DID lekarza trafia na listę zaufanych wystawców. |
-| DEC4 | Wizytówka, manifest, token UCAN i wiadomości skrzynki: **JSON (`serde_json`)**. Podpis liczony nad **dokładnymi bajtami ładunku** (`payload` jako base64 + `signature` obok); nie ma kanonikalizacji JSON. Manifest po zaszyfrowaniu jest zwykłym plikiem UnixFS. |
+| DEC4 | Wizytówka, manifest i wiadomości skrzynki: **JSON (`serde_json`)**. Podpis liczony nad **dokładnymi bajtami ładunku** (`payload` jako base64 + `signature` obok); nie ma kanonikalizacji JSON. Manifest po zaszyfrowaniu jest zwykłym plikiem UnixFS. |
 | DEC5 | Protokół skrzynki: `libp2p-stream` (już w projekcie, w wersji z poprawką), drugi protokół obok Bitswap. W `ipfs-network` wolno dodać **wyłącznie** generyczny uchwyt strumieni (`NetworkNode::stream_control()`); logika protokołu leży w `ehr-core`. Wzór: `ipfs-bitswap/src/models.rs` i `service.rs`. *(do weryfikacji szczegóły `Behaviour`/`Control`)* |
-| DEC6 | Korzeń zaufania to klucz węzła lekarza (token `issue` wystawiony samemu sobie). Placówka = lekarz. Dostęp innego lekarza (`doc grant`): poza zakresem. |
+| DEC6 | Pacjent ufa lekarzowi z wizytówki otrzymanej w zaproszeniu. Placówka = lekarz. Dostęp innego lekarza (`doc grant`): poza zakresem. |
 | DEC7 | Dokumenty podpisuje lekarz (OpenPGP). Pacjent podpisuje tylko żądanie skrzynki. Pliki zaszyfrowane importuj **zawsze** `Chunker::fixed()`; usunięcie Rabina z kodu to osobny krok na końcu (sekcja 12, krok R). |
 | DEC8 | Nowe katalogi baz: `data/contacts.leveldb`, `data/index.leveldb` (każdy z własną blokadą). Wzór otwierania: `LevelDbDatastore::open`. |
 
@@ -301,11 +294,10 @@ Każdy krok kończy się: `./scripts/testing/run-rust-tests.sh` na zielono (fmt,
 |---|---|---|
 | 1 | `crates/ehr-security`: `identity` (did:key, wizytówka), `ehr-cli identity did/contact/init` | testy wizytówki i did <-> PeerId; komendy działają offline |
 | 2 | `ehr-security::pgp`: klucze, szyfrowanie+podpis, odszyfrowanie+weryfikacja | test z `gpg --decrypt` w obie strony; różne CID przy powtórnym szyfrowaniu |
-| 3 | `ehr-security::ucan`: token, weryfikator łańcucha, lista zaufanych | U01–U11 zielone |
-| 4 | `ehr-core`: manifest, indeks (`index.leveldb`), kontakty (`contacts.leveldb`), `contact add`, `doc list` | testy z sekcji 8 (jednostkowe `ehr-core`) |
-| 5 | `/ehr/inbox/1.0.0` w `ehr-core` + uchwyt strumieni w `ipfs-network` | test dwóch węzłów: żądanie podpisane, odpowiedź tylko dla właściciela DID |
-| 6 | polecenia węzła: `doc issue`, `inbox sync`, `doc open`, `doc update` | test integracyjny z 3 procesami (lekarz, pacjent A, pacjent B) z sekcji 8 |
-| R | usunięcie Rabina z `ipfs-unixfs` i testów (zakres w `security-ucan-gpg-integration.md`, sekcja 8) | wszystkie testy zielone, CID zgodne z Kubo dla `size-262144` |
+| 3 | `ehr-core`: manifest, indeks (`index.leveldb`), kontakty (`contacts.leveldb`), `contact add`, `doc list` | testy z sekcji 8 (jednostkowe `ehr-core`) |
+| 4 | `/ehr/inbox/1.0.0` w `ehr-core` + uchwyt strumieni w `ipfs-network` | test dwóch węzłów: żądanie podpisane, odpowiedź tylko dla właściciela DID |
+| 5 | polecenia węzła: `doc issue`, `inbox sync`, `doc open`, `doc update` | test integracyjny z 3 procesami (lekarz, pacjent A, pacjent B) z sekcji 8 |
+| R | usunięcie Rabina z `ipfs-unixfs` i testów (zakres w `security-gpg-integration.md`, sekcja 8) | wszystkie testy zielone, CID zgodne z Kubo dla `size-262144` |
 
 Zasada postępowania: jeśli decyzja nie jest w sekcjach 1 lub 11 i zmienia architekturę, **zatrzymaj się i zapytaj autora** zamiast zgadywać. Mniejsze wybory (nazwy, układ modułów) podejmij sam i opisz w dokumencie.
 
@@ -316,7 +308,7 @@ Pracujesz w repozytorium /home/andrew/ipfs/ipfs_prototype (Rust, workspace, gał
 Zadanie: zaimplementować dostarczenie wyniku badania pacjentowi wg docs/phase-9-ehr-delivery-plan.md.
 
 Przeczytaj w tej kolejności: docs/phase-9-ehr-delivery-plan.md (całość, sekcje 1, 2, 11, 12 są wiążące),
-docs/security-ucan-gpg-integration.md (UCAN, OpenPGP), docs/phase-8-unixfs.md, docs/phase-7-bitswap-client.md.
+docs/security-gpg-integration.md (OpenPGP), docs/phase-8-unixfs.md, docs/phase-7-bitswap-client.md.
 Przy sprzeczności wygrywa phase-9.
 
 Zasady:
