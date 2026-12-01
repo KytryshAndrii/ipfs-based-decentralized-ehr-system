@@ -8,6 +8,7 @@ mod contacts;
 mod documents;
 mod models;
 mod profile;
+mod state;
 pub mod utils;
 mod view;
 

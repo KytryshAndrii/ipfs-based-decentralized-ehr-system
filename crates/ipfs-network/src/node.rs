@@ -12,8 +12,17 @@ use futures::StreamExt;
 use ipfs_cid::models::Cid;
 use libp2p::swarm::dial_opts::DialOpts;
 use libp2p::{PeerId, SwarmBuilder, identify, kad, ping};
-use std::{collections::HashMap, time::Instant};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
+
+impl RetryState {
+    /// Next attempt after the current delay; the delay doubles up to `max`.
+    fn back_off(&mut self, now: Instant, max: Duration) {
+        self.next_attempt = now + self.delay;
+        self.delay = self.delay.saturating_mul(2).min(max);
+    }
+}
 
 impl NetworkNode {
     pub fn new_network_node(config: NetworkConfig) -> Result<Self, NetworkError> {
@@ -29,7 +38,7 @@ impl NetworkNode {
         };
         let local_id = PeerId::from(keypair.public());
         let ping_config = ping::Config::new().with_interval(config.ping_interval);
-        let mut swarm = SwarmBuilder::with_existing_identity(keypair)
+        let swarm = SwarmBuilder::with_existing_identity(keypair)
             .with_tokio()
             .with_tcp(
                 libp2p::tcp::Config::default(),
@@ -51,30 +60,11 @@ impl NetworkNode {
                 swarm_config.with_idle_connection_timeout(config.idle_timeout)
             })
             .build();
-        let mut retries = HashMap::new();
-        for peer in &config.bootstrap {
-            if peer.peer_id == local_id {
-                continue;
-            }
-            swarm
-                .behaviour_mut()
-                .kad
-                .add_address(&peer.peer_id, peer.address.clone());
-            retries.insert(
-                peer.peer_id,
-                RetryState {
-                    peer: peer.clone(),
-                    connected: false,
-                    dialing: false,
-                    next_attempt: Instant::now(),
-                    delay: config.retry_initial,
-                },
-            );
-        }
-        Ok(Self {
+        let bootstrap = config.bootstrap.clone();
+        let mut node = Self {
             swarm,
             config,
-            retries,
+            retries: HashMap::new(),
             dht_bootstrap_started: false,
             pending_provider_queries: HashMap::new(),
             known_peers: HashMap::new(),
@@ -84,7 +74,11 @@ impl NetworkNode {
             reprovided_after_bootstrap: false,
             bitswap_client: None,
             pending_fetches: HashMap::new(),
-        })
+        };
+        for peer in bootstrap {
+            node.add_bootstrap(peer);
+        }
+        Ok(node)
     }
     pub fn local_peer_id(&self) -> PeerId {
         *self.swarm.local_peer_id()
@@ -172,8 +166,7 @@ impl NetworkNode {
             if let Err(error) = self.swarm.dial(options) {
                 eprintln!("DIAL_FAILED {peer_id}: {error}");
                 state.dialing = false;
-                state.next_attempt = now + state.delay;
-                state.delay = state.delay.saturating_mul(2).min(self.config.retry_max);
+                state.back_off(now, self.config.retry_max);
             }
         }
     }
@@ -181,8 +174,7 @@ impl NetworkNode {
         if let Some(state) = self.retries.get_mut(&peer_id) {
             state.connected = false;
             state.dialing = false;
-            state.next_attempt = Instant::now() + state.delay;
-            state.delay = state.delay.saturating_mul(2).min(self.config.retry_max);
+            state.back_off(Instant::now(), self.config.retry_max);
             println!(
                 "retry scheduled for {peer_id} in {:?}",
                 state.next_attempt.saturating_duration_since(Instant::now())

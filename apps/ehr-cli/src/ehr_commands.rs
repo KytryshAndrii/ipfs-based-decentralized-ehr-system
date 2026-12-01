@@ -3,12 +3,11 @@
 //! network commands (`doc issue`, `connect`, `inbox sync`, `doc open`) only in the node.
 mod execute;
 
-use crate::cli::{CliResult, binary_name, ipfs_line};
+use crate::cli::{CliResult, binary_name, for_each_stdin_line, ipfs_line};
 use crate::services::NetworkService;
 use ehr_core::{EhrApp, Role};
 use execute::execute;
 use ipfs_network::{DhtMode, NetworkConfig};
-use std::io::{self, BufRead};
 use std::sync::Arc;
 
 const PASSWORD_ENV: &str = "EHR_PASSWORD";
@@ -52,10 +51,8 @@ The patient only reads and downloads documents issued by doctors from the contac
 /// PeerId without the password: from the profile DID, or from `./tmp/node-key.pb` without a profile.
 pub(crate) fn local_peer_id(role: Role) -> CliResult<String> {
     let data_dir = EhrApp::default_data_dir(role);
-    if let Ok(bytes) = std::fs::read(data_dir.join(ehr_core::consts::PROFILE_FILE))
-        && EhrApp::profile_exists(&data_dir)
-    {
-        let profile: ehr_core::Profile = serde_json::from_slice(&bytes)?;
+    if EhrApp::profile_exists(&data_dir) {
+        let profile = EhrApp::read_profile(&data_dir)?;
         return Ok(ehr_core::utils::peer_id_from_did(&profile.did)?.to_string());
     }
     NetworkService::local_peer_id()
@@ -170,32 +167,21 @@ pub(crate) async fn run_node(role: Role, config: NetworkConfig) -> CliResult<()>
         )
         .await?;
     print_profile(&app);
-    println!(
-        "[DHT] LAN {:?}",
-        if node.dht_server() {
-            DhtMode::Server
-        } else {
-            DhtMode::Client
-        }
-    );
+    println!("[DHT] LAN {:?}", DhtMode::from_server(node.dht_server()));
     let runtime = tokio::runtime::Handle::current();
     std::thread::spawn(move || {
-        for line in io::stdin().lock().lines() {
-            let Ok(line) = line else { break };
-            let words = split_args(&line);
+        for_each_stdin_line(|line| {
+            let words = split_args(line);
             match words.first() {
                 Some(command) if is_node_command(command) => {
                     if let Err(error) = runtime.block_on(execute(&app, Some(&node), words)) {
                         eprintln!("[EHR_FAILED] {error}");
                     }
+                    true
                 }
-                _ => {
-                    if !ipfs_line(app.data_dir(), &line, node.commands()) {
-                        break;
-                    }
-                }
+                _ => ipfs_line(app.data_dir(), line, node.commands()),
             }
-        }
+        })
     });
     handle.await??;
     Ok(())

@@ -1,7 +1,5 @@
 //! Doctor side: issuing and updating documents, answering the inbox and contact requests.
-use crate::consts::{
-    DOCUMENT_VALIDITY_YEARS, MAX_DOCUMENT_BYTES, MAX_INBOX_ENTRIES, REQUEST_MAX_AGE_SECS,
-};
+use crate::consts::{MAX_DOCUMENT_BYTES, MAX_INBOX_ENTRIES};
 use crate::error::EhrError;
 use crate::models::{
     ContactRequest, DocumentReference, EhrApp, EhrNode, InboxItem, InboxRequest, InboxResponse,
@@ -9,8 +7,8 @@ use crate::models::{
 };
 use crate::node::blocking;
 use crate::store::ContactKind;
-use crate::utils::{add_years, utc_now_secs};
-use crate::wire::read_frame;
+use crate::utils::{document_valid_until, ensure_fresh, pin_dag, utc_now_secs};
+use crate::wire::{read_frame, read_signed};
 use ehr_security::pgp::encrypt_and_sign;
 use ehr_security::utils::random_id;
 use ehr_security::{ContactCard, Signed, Token, peer_id_from_did};
@@ -40,15 +38,10 @@ impl EhrNode {
             issuer_did: self.app.profile.did.clone(),
             issuer_name: self.app.profile.name.clone(),
             created_utc: now,
-            valid_until_utc: add_years(now, DOCUMENT_VALIDITY_YEARS),
+            valid_until_utc: document_valid_until(now),
             prev_manifest_cid: None,
             // The token is created in `publish`, once the ciphertext CID is known.
-            read_token: Signed {
-                v: 0,
-                signer: String::new(),
-                payload: String::new(),
-                signature: String::new(),
-            },
+            read_token: Signed::default(),
         };
         self.publish(entry, document.path).await
     }
@@ -71,7 +64,7 @@ impl EhrNode {
         entry.file_name = crate::utils::file_name_with_extension(&previous.file_name, path);
         entry.media_type = crate::utils::media_type_for(&entry.file_name).into();
         entry.created_utc = now;
-        entry.valid_until_utc = add_years(now, DOCUMENT_VALIDITY_YEARS);
+        entry.valid_until_utc = document_valid_until(now);
         entry.prev_manifest_cid = Some(previous.manifest_cid.clone());
         self.publish(entry, path.to_path_buf()).await
     }
@@ -113,12 +106,9 @@ impl EhrNode {
             let sealed = encrypt_and_sign(&manifest, identity, &recipients)?;
             let manifest = ipfs_unixfs::add_file(&store, sealed.as_slice(), Chunker::fixed())?;
             entry.manifest_cid = manifest.root.to_string_base32();
-            let mut cids = ipfs_unixfs::dag_cids(&store, &document.root)?;
-            cids.extend(ipfs_unixfs::dag_cids(&store, &manifest.root)?);
             // The issuer is the source of the document, so its copy is never collected.
-            for cid in &cids {
-                store.pin(cid)?;
-            }
+            let mut cids = pin_dag(&store, &document.root)?;
+            cids.extend(pin_dag(&store, &manifest.root)?);
             Ok((entry, cids))
         })
         .await?;
@@ -140,17 +130,14 @@ impl EhrNode {
         peer: PeerId,
         mut stream: Stream,
     ) -> Result<(), EhrError> {
-        let signed: Signed = read_frame(&mut stream).await?;
-        let request: InboxRequest = signed.open()?;
         // Asked by the DID owner (signature) from its own node (PeerId from the same key).
-        if signed.signer != request.patient || peer_id_from_did(&request.patient)? != peer {
+        let request: InboxRequest = read_signed(&mut stream, peer).await?;
+        if peer_id_from_did(&request.patient)? != peer {
             return Err(EhrError::Rejected(
                 "request not signed by the patient".into(),
             ));
         }
-        if utc_now_secs().abs_diff(request.created_utc) > REQUEST_MAX_AGE_SECS {
-            return Err(EhrError::Rejected("stale request".into()));
-        }
+        ensure_fresh(request.created_utc)?;
         let patient = request.patient.clone();
         let since = request.since_seq;
         let entries = blocking(&self.app, move |app| {
@@ -191,7 +178,7 @@ impl EhrNode {
         let card = ContactCard::from_text(&request.card)?;
         let valid = card.payload.did == signed.signer
             && peer_id_from_did(&card.payload.did)? == peer
-            && card.payload.role == "patient";
+            && card.payload.role == Role::Patient.code();
         let accepted = valid && {
             let code = request.invite.clone();
             blocking(&self.app, move |app| app.take_invite(&code, utc_now_secs())).await?

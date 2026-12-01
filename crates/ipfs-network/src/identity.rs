@@ -3,11 +3,15 @@ use libp2p::identity::Keypair;
 use std::io::Write;
 use std::{fs, path::Path};
 
+/// Key file in the libp2p protobuf encoding.
+fn read_keypair(path: &Path) -> Result<Keypair, NetworkError> {
+    Keypair::from_protobuf_encoding(&fs::read(path)?)
+        .map_err(|error| NetworkError::Identity(error.to_string()))
+}
+
 pub fn load_or_create(path: &Path) -> Result<Keypair, NetworkError> {
     if path.exists() {
-        let data = fs::read(path)?;
-        return Keypair::from_protobuf_encoding(&data)
-            .map_err(|error| NetworkError::Identity(error.to_string()));
+        return read_keypair(path);
     }
     if let Some(parent) = path.parent()
         && !parent.as_os_str().is_empty()
@@ -29,11 +33,7 @@ pub fn load_or_create(path: &Path) -> Result<Keypair, NetworkError> {
     }
     let mut file = match options.open(path) {
         Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            let data = fs::read(path)?;
-            return Keypair::from_protobuf_encoding(&data)
-                .map_err(|error| NetworkError::Identity(error.to_string()));
-        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => return read_keypair(path),
         Err(e) => return Err(e.into()),
     };
     file.write_all(&bytes)?;

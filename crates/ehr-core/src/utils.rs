@@ -52,6 +52,11 @@ pub fn add_years(secs: u64, years: i64) -> u64 {
     (days_from_civil(target, month, day) * DAY_SECS + time) as u64
 }
 
+/// End of the read permission of a document issued at `issued_utc` (records kept 20 years).
+pub fn document_valid_until(issued_utc: u64) -> u64 {
+    add_years(issued_utc, crate::consts::DOCUMENT_VALIDITY_YEARS)
+}
+
 /// `instant` / `dateTime` FHIR, np. `2026-11-18T09:12:00Z`.
 pub fn iso8601(secs: u64) -> String {
     let ((year, month, day), time) = split(secs);
@@ -180,4 +185,24 @@ pub fn read_battery() -> Option<crate::models::Battery> {
                 charging: matches!(status.trim(), "Charging" | "Full"),
             })
         })
+}
+
+/// Replay protection: a signed request older (or newer) than the window is rejected.
+pub(crate) fn ensure_fresh(created_utc: u64) -> Result<(), crate::error::EhrError> {
+    if utc_now_secs().abs_diff(created_utc) > crate::consts::REQUEST_MAX_AGE_SECS {
+        return Err(crate::error::EhrError::Rejected("stale request".into()));
+    }
+    Ok(())
+}
+
+/// Pins every block of the file (an EHR record is never collected) and returns their CIDs.
+pub(crate) fn pin_dag(
+    store: &ipfs_store::PersistentBlockstore,
+    root: &ipfs_cid::models::Cid,
+) -> Result<Vec<ipfs_cid::models::Cid>, crate::error::EhrError> {
+    let cids = ipfs_unixfs::dag_cids(store, root)?;
+    for cid in &cids {
+        store.pin(cid)?;
+    }
+    Ok(cids)
 }

@@ -73,20 +73,19 @@ fn is_token(value: &str) -> bool {
     !value.is_empty() && !value.contains(char::is_whitespace)
 }
 
-pub fn validate_known_peer(peer: &KnownPeer) -> Result<(), StoreError> {
-    if !is_token(&peer.peer_id) {
-        return Err(StoreError::InvalidPeer("pusty lub błędny PeerId".into()));
+/// PeerId and addresses of a saved peer or provider record; the error is the reason text.
+fn check_peer_fields(peer_id: &str, addresses: &[String]) -> Result<(), String> {
+    if !is_token(peer_id) {
+        return Err("pusty lub błędny PeerId".into());
     }
-    if let Some(address) = peer
-        .addresses
-        .iter()
-        .find(|address| !is_token(address.as_str()))
-    {
-        return Err(StoreError::InvalidPeer(format!(
-            "błędny adres: {address:?}"
-        )));
+    if let Some(address) = addresses.iter().find(|address| !is_token(address)) {
+        return Err(format!("błędny adres: {address:?}"));
     }
     Ok(())
+}
+
+pub fn validate_known_peer(peer: &KnownPeer) -> Result<(), StoreError> {
+    check_peer_fields(&peer.peer_id, &peer.addresses).map_err(StoreError::InvalidPeer)
 }
 
 pub fn encode_known_peer(peer: &KnownPeer) -> Vec<u8> {
@@ -148,21 +147,7 @@ pub fn validate_remote_provider(provider: &RemoteProvider) -> Result<(), StoreEr
     if multihash_prefix_len(&provider.multihash) != Some(provider.multihash.len()) {
         return Err(StoreError::InvalidProvider("błędny multihash".into()));
     }
-    if !is_token(&provider.peer_id) {
-        return Err(StoreError::InvalidProvider(
-            "pusty lub błędny PeerId".into(),
-        ));
-    }
-    if let Some(address) = provider
-        .addresses
-        .iter()
-        .find(|address| !is_token(address.as_str()))
-    {
-        return Err(StoreError::InvalidProvider(format!(
-            "błędny adres: {address:?}"
-        )));
-    }
-    Ok(())
+    check_peer_fields(&provider.peer_id, &provider.addresses).map_err(StoreError::InvalidProvider)
 }
 
 /// Record key: `RemoteProviders` namespace + multihash + PeerId text.

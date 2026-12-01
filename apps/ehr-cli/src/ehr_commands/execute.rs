@@ -5,8 +5,7 @@ use ehr_core::utils::{date_text, size_text};
 use ehr_core::{
     Category, ContactKind, DocumentReference, EhrApp, EhrNode, IndexEntry, NewDocument, Role,
 };
-use ipfs_network::NetworkConfig;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 fn require_node(node: Option<&EhrNode>) -> CliResult<&EhrNode> {
@@ -31,6 +30,17 @@ fn documents(app: &EhrApp, words: &mut Vec<String>) -> CliResult<Vec<IndexEntry>
         }
         Role::Patient => Ok(app.documents(None)?),
     }
+}
+
+/// `<#|file name> <absolute path>` after the subcommand: the document and the path.
+fn document_and_path(
+    app: &EhrApp,
+    words: &mut Vec<String>,
+    usage: &str,
+) -> CliResult<(IndexEntry, PathBuf)> {
+    let list = documents(app, words)?;
+    let entry = EhrApp::resolve_document(&list, words.get(2).ok_or(usage)?)?;
+    Ok((entry, absolute(words.get(3).ok_or(usage)?)?))
 }
 
 fn print_documents(app: &EhrApp, list: &[IndexEntry]) {
@@ -62,8 +72,7 @@ pub(super) async fn execute(
     match head.as_slice() {
         ["identity", "show"] => print_profile(app),
         ["invite"] => {
-            let address = EhrApp::node_address(&NetworkConfig::listen_from_env()?)?;
-            println!("[INVITE] {}", app.create_invite(&address)?);
+            println!("[INVITE] {}", app.create_invite(&EhrApp::node_address()?)?);
         }
         ["contacts"] => {
             let kinds: &[ContactKind] = match app.role() {
@@ -93,23 +102,7 @@ pub(super) async fn execute(
         }
         ["contact", "show"] => {
             let query = words.get(2).ok_or("use: contact show <name|DID>")?;
-            let kind = match app.role() {
-                Role::Doctor => ContactKind::Patient,
-                Role::Patient => ContactKind::Doctor,
-            };
-            let query = query.to_lowercase();
-            let contact = app
-                .contacts(kind)?
-                .into_iter()
-                .find(|contact| {
-                    contact.did == query
-                        || contact
-                            .person
-                            .display_name()
-                            .to_lowercase()
-                            .contains(&query)
-                })
-                .ok_or("contact not found")?;
+            let contact = app.find_contact(query)?;
             println!("{}", serde_json::to_string_pretty(&contact.person)?);
         }
         ["connect", ..] => {
@@ -157,32 +150,14 @@ pub(super) async fn execute(
                 .await?;
         }
         ["doc", "update"] => {
-            let list = documents(app, &mut words)?;
-            let entry = EhrApp::resolve_document(
-                &list,
-                words.get(2).ok_or("use: doc update <#|name> <file>")?,
-            )?;
-            let path = absolute(
-                words
-                    .get(3)
-                    .ok_or("use: doc update <#|name> <absolute-file>")?,
-            )?;
+            let (entry, path) =
+                document_and_path(app, &mut words, "use: doc update <#|name> <absolute-file>")?;
             require_node(node)?.update_document(&entry, &path).await?;
         }
         ["doc", "open"] => {
-            let list = documents(app, &mut words)?;
-            let entry = EhrApp::resolve_document(
-                &list,
-                words.get(2).ok_or("use: doc open <#|name> <output>")?,
-            )?;
-            let output = absolute(
-                words
-                    .get(3)
-                    .ok_or("use: doc open <#|name> <absolute-output>")?,
-            )?;
-            require_node(node)?
-                .save_document(&entry, Path::new(&output))
-                .await?;
+            let (entry, output) =
+                document_and_path(app, &mut words, "use: doc open <#|name> <absolute-output>")?;
+            require_node(node)?.save_document(&entry, &output).await?;
         }
         _ => {
             return Err(format!(

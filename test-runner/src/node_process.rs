@@ -35,6 +35,14 @@ pub fn role_cli(name: &str) -> PathBuf {
     path
 }
 
+/// Value of the `name=` field in a CLI output line (e.g. `[UNIXFS] ADDED CID=...`).
+pub fn field(line: &str, name: &str) -> String {
+    line.split_whitespace()
+        .find_map(|part| part.strip_prefix(&format!("{name}=")))
+        .unwrap_or_else(|| panic!("missing {name} in {line:?}"))
+        .to_owned()
+}
+
 pub fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
         .unwrap()

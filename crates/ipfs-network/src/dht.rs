@@ -14,6 +14,11 @@ pub enum DhtMode {
 }
 
 impl DhtMode {
+    /// `--dht-server` flag (or the current server state) as a mode.
+    pub fn from_server(server: bool) -> Self {
+        if server { Self::Server } else { Self::Client }
+    }
+
     pub fn libp2p_mode(self) -> kad::Mode {
         match self {
             Self::Client => kad::Mode::Client,

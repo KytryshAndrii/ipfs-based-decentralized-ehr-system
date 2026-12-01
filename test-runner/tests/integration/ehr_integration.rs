@@ -7,7 +7,7 @@
 use std::fs;
 use std::path::Path;
 use std::process::Command;
-use test_runner::node_process::{NodeProcess, free_port, role_cli};
+use test_runner::node_process::{NodeProcess, field, free_port, role_cli};
 
 const PASSWORD: &str = "synthetic-password-1";
 const ENV: &[(&str, &str)] = &[("EHR_PASSWORD", PASSWORD), ("EHR_PUBLIC_IP", "127.0.0.1")];
@@ -26,14 +26,6 @@ fn run(binary: &str, working_dir: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8_lossy(&output.stdout).into_owned()
-}
-
-fn field(line: &str, name: &str) -> String {
-    line.split_whitespace()
-        .find_map(|part| part.strip_prefix(&format!("{name}=")))
-        .unwrap_or_else(|| panic!("missing {name} in {line:?}"))
-        .trim_matches('"')
-        .to_owned()
 }
 
 fn init(binary: &str, working_dir: &Path, name: &str) -> String {

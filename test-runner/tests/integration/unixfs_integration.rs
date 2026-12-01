@@ -3,7 +3,7 @@
 //! cargo build -p ehr-cli
 //! cargo test -p test-runner --test integration-unixfs -- --nocapture
 use std::{fs, path::Path, process::Command};
-use test_runner::node_process::{NodeProcess, cli, free_port, put_file};
+use test_runner::node_process::{NodeProcess, cli, field, free_port, put_file};
 
 const WAIT_SECS: u64 = 60;
 
@@ -32,14 +32,6 @@ fn run_cli(working_dir: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&output.stderr)
     );
     String::from_utf8(output.stdout).unwrap()
-}
-
-/// Value of the `name=` field of an `[UNIXFS] ADDED ...` line.
-fn field(line: &str, name: &str) -> String {
-    line.split_whitespace()
-        .find_map(|part| part.strip_prefix(&format!("{name}=")))
-        .unwrap_or_else(|| panic!("missing {name} in {line:?}"))
-        .to_owned()
 }
 
 fn add(working_dir: &Path, file: &Path) -> String {

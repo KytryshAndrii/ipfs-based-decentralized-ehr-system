@@ -21,11 +21,9 @@ impl NetworkService {
         let mut config = NetworkConfig {
             listen: NetworkConfig::listen_from_env()?,
             state_directory: Some(DEFAULT_DATA_DIR.into()),
+            dht_mode: DhtMode::from_server(dht_server),
             ..NetworkConfig::default()
         };
-        if dht_server {
-            config.dht_mode = DhtMode::Server;
-        }
         match bootstrap {
             [] => config.bootstrap.push(BootstrapPeer::default_bootstrap()?),
             [address] if address.is_empty() => {}

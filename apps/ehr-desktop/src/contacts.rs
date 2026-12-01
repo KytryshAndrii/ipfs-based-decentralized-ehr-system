@@ -4,7 +4,6 @@ use crate::models::State;
 use crate::utils::status;
 use crate::view::reload;
 use ehr_core::{EhrApp, Role};
-use ipfs_network::NetworkConfig;
 use slint::ComponentHandle;
 use std::sync::Arc;
 
@@ -64,15 +63,8 @@ pub(crate) fn register(window: &AppWindow, state: &Arc<State>) {
             let (Some(session), Some(window)) = (state.session(), ui.upgrade()) else {
                 return;
             };
-            let invite = NetworkConfig::listen_from_env()
-                .map_err(|error| error.to_string())
-                .and_then(|listen| EhrApp::node_address(&listen).map_err(|error| error.to_string()))
-                .and_then(|address| {
-                    session
-                        .app
-                        .create_invite(&address)
-                        .map_err(|error| error.to_string())
-                });
+            let invite =
+                EhrApp::node_address().and_then(|address| session.app.create_invite(&address));
             match invite {
                 Ok(text) => {
                     window.set_invite_text(text.into());

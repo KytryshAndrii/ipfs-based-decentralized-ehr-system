@@ -1,13 +1,11 @@
 //! Document preview, download, issuing and new versions.
 use crate::AppWindow;
 use crate::models::{Session, State};
-use crate::utils::{download_path, preview, selected_name, status};
+use crate::utils::{download_path, picked_file, preview, selected_name, status};
 use crate::view::reload;
-use ehr_core::consts::DOCUMENT_VALIDITY_YEARS;
-use ehr_core::utils::{add_years, date_text, utc_now_secs};
+use ehr_core::utils::{date_text, document_valid_until, utc_now_secs};
 use ehr_core::{Category, IndexEntry, NewDocument};
 use slint::{ComponentHandle, Weak};
-use std::path::PathBuf;
 use std::sync::Arc;
 
 pub(crate) fn register(window: &AppWindow, state: &Arc<State>) {
@@ -86,9 +84,7 @@ pub(crate) fn register(window: &AppWindow, state: &Arc<State>) {
             window.set_file_path("".into());
             window.set_file_name("".into());
             window.set_file_category(0);
-            window.set_valid_until(
-                date_text(add_years(utc_now_secs(), DOCUMENT_VALIDITY_YEARS)).into(),
-            );
+            window.set_valid_until(date_text(document_valid_until(utc_now_secs())).into());
             window.set_status("".into());
             window.set_modal("add".into());
         }
@@ -100,7 +96,6 @@ pub(crate) fn register(window: &AppWindow, state: &Arc<State>) {
             let (Some(session), Some(window)) = (state.session(), ui.upgrade()) else {
                 return;
             };
-            let path = PathBuf::from(window.get_file_path().as_str());
             let file_name = window.get_file_name().to_string();
             let category = Category::ALL
                 .get(window.get_file_category().max(0) as usize)
@@ -123,9 +118,9 @@ pub(crate) fn register(window: &AppWindow, state: &Arc<State>) {
                 Ok(patient) => patient,
                 Err(error) => return window.set_status(format!("Odbiorca: {error}").into()),
             };
-            if !path.is_absolute() || !path.is_file() {
-                return window.set_status("Wybierz istniejący plik (pełna ścieżka).".into());
-            }
+            let Some(path) = picked_file(&window) else {
+                return;
+            };
             window.set_status("Szyfrowanie i udostępnianie…".into());
             let (task_state, task_ui) = (state.clone(), ui.clone());
             state.runtime.spawn(async move {
@@ -159,9 +154,7 @@ pub(crate) fn register(window: &AppWindow, state: &Arc<State>) {
             window.invoke_select_doc(index);
             window.set_file_name(entry.file_name.into());
             window.set_file_path("".into());
-            window.set_valid_until(
-                date_text(add_years(utc_now_secs(), DOCUMENT_VALIDITY_YEARS)).into(),
-            );
+            window.set_valid_until(date_text(document_valid_until(utc_now_secs())).into());
             window.set_status("".into());
             window.set_modal("edit".into());
         }
@@ -183,10 +176,9 @@ pub(crate) fn register(window: &AppWindow, state: &Arc<State>) {
                 })
             };
             let Some(entry) = entry else { return };
-            let path = PathBuf::from(window.get_file_path().as_str());
-            if !path.is_absolute() || !path.is_file() {
-                return window.set_status("Wybierz istniejący plik (pełna ścieżka).".into());
-            }
+            let Some(path) = picked_file(&window) else {
+                return;
+            };
             window.set_status("Zapisywanie nowej wersji…".into());
             let (task_state, task_ui) = (state.clone(), ui.clone());
             state.runtime.spawn(async move {

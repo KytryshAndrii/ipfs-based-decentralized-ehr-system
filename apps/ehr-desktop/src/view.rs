@@ -20,11 +20,7 @@ pub(crate) fn start_session(state: &Arc<State>, ui: &Weak<AppWindow>, app: EhrAp
         match app.clone().start_node(listen, Vec::new(), false).await {
             Ok((node, _)) => {
                 let name = app.profile().name.clone();
-                *state
-                    .session
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                    Some(Arc::new(Session { app, node }));
+                state.set_session(Some(Arc::new(Session { app, node })));
                 let _ = ui.upgrade_in_event_loop(move |window| {
                     window.set_me_name(name.into());
                     window.set_status("".into());

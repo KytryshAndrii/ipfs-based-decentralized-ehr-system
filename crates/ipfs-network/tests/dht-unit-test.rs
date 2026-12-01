@@ -20,6 +20,8 @@ fn client_is_default_and_server_can_be_selected() {
     assert_eq!(NetworkConfig::default().dht_mode, DhtMode::Client);
     assert_eq!(DhtMode::Client.libp2p_mode(), kad::Mode::Client);
     assert_eq!(DhtMode::Server.libp2p_mode(), kad::Mode::Server);
+    assert_eq!(DhtMode::from_server(true), DhtMode::Server);
+    assert_eq!(DhtMode::from_server(false), DhtMode::Client);
 }
 
 #[test]

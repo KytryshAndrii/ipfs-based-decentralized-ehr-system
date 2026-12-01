@@ -2,6 +2,19 @@
 use crate::models::{FetchReply, NetworkCommand, NetworkNode};
 use ipfs_cid::models::Cid;
 use libp2p::PeerId;
+use tokio::sync::mpsc::{UnboundedSender, error::SendError};
+
+/// Announces every block of a file (`ipfs_unixfs::dag_cids`, root first) in reverse order:
+/// leaves before the root, so once a peer finds the root, every block is already served.
+pub fn provide_dag(
+    commands: &UnboundedSender<NetworkCommand>,
+    cids: Vec<Cid>,
+) -> Result<(), SendError<NetworkCommand>> {
+    for cid in cids.into_iter().rev() {
+        commands.send(NetworkCommand::StartProviding(cid))?;
+    }
+    Ok(())
+}
 
 impl NetworkNode {
     /// Peers in the Kademlia routing table; only DHT servers get there.
