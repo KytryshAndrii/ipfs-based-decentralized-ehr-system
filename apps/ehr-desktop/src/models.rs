@@ -1,6 +1,6 @@
 use ehr_core::{Contact, EhrApp, EhrNode, IndexEntry, Role};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 
 pub(crate) struct Session {
     pub(crate) app: Arc<EhrApp>,
@@ -23,25 +23,4 @@ pub(crate) struct State {
     pub(crate) data_dir: PathBuf,
     pub(crate) session: Mutex<Option<Arc<Session>>>,
     pub(crate) view: Mutex<View>,
-}
-
-impl State {
-    pub(crate) fn session(&self) -> Option<Arc<Session>> {
-        self.session
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone()
-    }
-
-    pub(crate) fn view(&self) -> MutexGuard<'_, View> {
-        self.view
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
-    pub(crate) fn doc_at(&self, index: i32) -> Option<IndexEntry> {
-        usize::try_from(index)
-            .ok()
-            .and_then(|index| self.view().docs.get(index).cloned())
-    }
 }

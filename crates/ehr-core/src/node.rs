@@ -8,20 +8,21 @@ use crate::consts::{
 use crate::error::EhrError;
 use crate::models::{Contact, EhrApp, EhrNode, Role};
 use crate::store::ContactKind;
-use crate::utils::{patient_dht_server, read_battery};
+use crate::utils::{patient_dht_server, pin_dag, read_battery};
 use crate::wire::write_frame;
 use ehr_security::{ContactCard, Signed};
 use futures::AsyncWriteExt;
 use futures::StreamExt;
 use ipfs_cid::models::Cid;
 use ipfs_network::{
-    BootstrapPeer, DhtMode, NetworkCommand, NetworkConfig, NetworkNode, StreamControl,
+    BootstrapPeer, DhtMode, NetworkCommand, NetworkConfig, NetworkNode, StreamControl, provide_dag,
 };
 use ipfs_store::PersistentBlockstore;
 use libp2p::{Multiaddr, PeerId, Stream, StreamProtocol};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+use tokio::sync::mpsc::error::SendError;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
@@ -38,6 +39,11 @@ pub(crate) async fn blocking<T: Send + 'static>(
 
 pub(crate) fn network(error: impl std::fmt::Display) -> EhrError {
     EhrError::Network(error.to_string())
+}
+
+/// The command channel is closed: the IPFS node has stopped.
+fn node_stopped<T>(_: SendError<T>) -> EhrError {
+    EhrError::Network("node stopped".into())
 }
 
 impl EhrApp {
@@ -70,11 +76,7 @@ impl EhrApp {
             listen,
             state_directory: Some(self.data_dir.clone()),
             keypair: Some(self.identity.keypair.clone()),
-            dht_mode: if dht_server {
-                DhtMode::Server
-            } else {
-                DhtMode::Client
-            },
+            dht_mode: DhtMode::from_server(dht_server),
             bootstrap,
             ..NetworkConfig::default()
         };
@@ -110,8 +112,9 @@ impl EhrApp {
     }
 
     /// Node address for an invitation: `EHR_PUBLIC_IP` or the IP of the interface with the
-    /// default route (no packet is sent), port taken from the listen address.
-    pub fn node_address(listen: &Multiaddr) -> Result<String, EhrError> {
+    /// default route (no packet is sent), port taken from the listen address (`EHR_LISTEN_PORT`).
+    pub fn node_address() -> Result<String, EhrError> {
+        let listen = NetworkConfig::listen_from_env().map_err(network)?;
         let ip = match std::env::var(ENV_PUBLIC_IP) {
             Ok(ip) => ip,
             Err(_) => {
@@ -155,9 +158,7 @@ impl EhrNode {
     }
 
     pub(crate) fn send(&self, command: NetworkCommand) -> Result<(), EhrError> {
-        self.commands
-            .send(command)
-            .map_err(|_| EhrError::Network("node stopped".into()))
+        self.commands.send(command).map_err(node_stopped)
     }
 
     fn serve(&self, protocol: StreamProtocol) -> Result<(), EhrError> {
@@ -241,12 +242,7 @@ impl EhrNode {
                 .map_err(EhrError::Network)?;
             let root = cid.clone();
             let cids = blocking(&self.app, move |app| {
-                let store = PersistentBlockstore::open_in(&app.data_dir)?;
-                let cids = ipfs_unixfs::dag_cids(&store, &root)?;
-                for cid in &cids {
-                    store.pin(cid)?;
-                }
-                Ok(cids)
+                pin_dag(&PersistentBlockstore::open_in(&app.data_dir)?, &root)
             })
             .await?;
             if self.dht_server.load(Ordering::Relaxed) {
@@ -256,22 +252,55 @@ impl EhrNode {
         Ok(cid)
     }
 
-    /// Leaves before roots: once a peer finds the root, every block of the file is served.
+    /// One frame signed with the node key (request or answer).
+    pub(crate) async fn send_signed(
+        &self,
+        stream: &mut Stream,
+        value: &impl serde::Serialize,
+    ) -> Result<(), EhrError> {
+        write_frame(stream, &Signed::sign(&self.app.identity.keypair, value)?).await
+    }
+
     /// Signed answer on an incoming stream, then the stream is closed.
     pub(crate) async fn reply_signed(
         &self,
         stream: &mut Stream,
         value: &impl serde::Serialize,
     ) -> Result<(), EhrError> {
-        write_frame(stream, &Signed::sign(&self.app.identity.keypair, value)?).await?;
+        self.send_signed(stream, value).await?;
         Ok(stream.close().await?)
     }
 
+    /// Runs `task` in the background every `secs` (the first run at once); an error ends it.
+    /// A stopped node (logout, `quit`) ends it at once, also mid-run: without a Swarm an open
+    /// stream never answers, so the task would wait forever and keep the session in memory.
+    pub(crate) fn every<Task, Work>(&self, secs: u64, task: Task)
+    where
+        Task: Fn(EhrNode) -> Work + Send + 'static,
+        Work: Future<Output = Result<(), EhrError>> + Send + 'static,
+    {
+        let (node, stopped) = (self.clone(), self.commands.clone());
+        tokio::spawn(async move {
+            let runs = async move {
+                let mut ticker = tokio::time::interval(Duration::from_secs(secs));
+                ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+                loop {
+                    ticker.tick().await;
+                    if task(node.clone()).await.is_err() {
+                        return;
+                    }
+                }
+            };
+            tokio::select! {
+                _ = runs => {}
+                _ = stopped.closed() => {}
+            }
+        });
+    }
+
+    /// Every block of the file, leaves before the root (`provide_dag`).
     pub(crate) fn provide(&self, cids: Vec<Cid>) -> Result<(), EhrError> {
-        for cid in cids.into_iter().rev() {
-            self.send(NetworkCommand::StartProviding(cid))?;
-        }
-        Ok(())
+        provide_dag(&self.commands, cids).map_err(node_stopped)
     }
 
     pub(crate) async fn read_file(&self, cid: &str) -> Result<Vec<u8>, EhrError> {

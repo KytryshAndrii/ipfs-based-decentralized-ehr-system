@@ -1,15 +1,12 @@
 //! Replication `/ehr/replicate/1.0.0`: after issuing, the doctor asks another doctor's node (a DHT
 //! server) to fetch, pin and provide the document. With the doctor and the patient (who pins its
 //! own documents) this gives 3 copies. Not watched later.
-use crate::consts::{
-    REPLICATE_MAX_CIDS, REPLICATE_PROTOCOL, REPLICATE_TIMEOUT_SECS, REQUEST_MAX_AGE_SECS,
-};
+use crate::consts::{REPLICATE_MAX_CIDS, REPLICATE_PROTOCOL, REPLICATE_TIMEOUT_SECS};
 use crate::error::EhrError;
 use crate::models::{EhrNode, ReplicateRequest, StreamReply};
 use crate::node::network;
-use crate::utils::utc_now_secs;
-use crate::wire::{read_frame, write_frame};
-use ehr_security::{Signed, peer_id_from_did};
+use crate::utils::{ensure_fresh, utc_now_secs};
+use crate::wire::read_signed;
 use ipfs_network::NetworkCommand;
 use libp2p::{PeerId, Stream};
 use std::time::Duration;
@@ -48,19 +45,11 @@ impl EhrNode {
             cids: cids.to_vec(),
             created_utc: utc_now_secs(),
         };
-        write_frame(
-            &mut stream,
-            &Signed::sign(&self.app.identity.keypair, &request)?,
-        )
-        .await?;
+        self.send_signed(&mut stream, &request).await?;
         let timeout = Duration::from_secs(REPLICATE_TIMEOUT_SECS);
-        let signed: Signed = tokio::time::timeout(timeout, read_frame(&mut stream))
+        let reply: StreamReply = tokio::time::timeout(timeout, read_signed(&mut stream, peer))
             .await
             .map_err(|_| EhrError::Network("replica timed out".into()))??;
-        let reply: StreamReply = signed.open()?;
-        if peer_id_from_did(&signed.signer)? != peer {
-            return Err(EhrError::Rejected("reply not signed by the replica".into()));
-        }
         if !reply.accepted {
             return Err(EhrError::Rejected(reply.reason));
         }
@@ -72,16 +61,8 @@ impl EhrNode {
         peer: PeerId,
         mut stream: Stream,
     ) -> Result<(), EhrError> {
-        let signed: Signed = read_frame(&mut stream).await?;
-        let request: ReplicateRequest = signed.open()?;
-        if peer_id_from_did(&signed.signer)? != peer {
-            return Err(EhrError::Rejected(
-                "request not signed by the sender".into(),
-            ));
-        }
-        if utc_now_secs().abs_diff(request.created_utc) > REQUEST_MAX_AGE_SECS {
-            return Err(EhrError::Rejected("stale request".into()));
-        }
+        let request: ReplicateRequest = read_signed(&mut stream, peer).await?;
+        ensure_fresh(request.created_utc)?;
         if request.cids.is_empty() || request.cids.len() > REPLICATE_MAX_CIDS {
             return Err(EhrError::Rejected(
                 "expected a document and its manifest".into(),

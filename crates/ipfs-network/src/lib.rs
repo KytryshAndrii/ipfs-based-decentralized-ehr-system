@@ -12,6 +12,7 @@ pub mod node;
 pub mod state;
 pub mod utils;
 
+pub use commands::provide_dag;
 pub use consts::*;
 pub use dht::DhtMode;
 pub use error::NetworkError;

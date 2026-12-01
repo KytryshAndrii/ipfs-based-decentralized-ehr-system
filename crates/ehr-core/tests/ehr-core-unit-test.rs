@@ -243,6 +243,14 @@ async fn doctor_issues_and_only_the_patient_reads_the_document() {
         doctor.find_patient("kowal").unwrap().did,
         anna.profile().did
     );
+    // A DID is mixed-case base58: it matches exactly, never lowercased (`contact show <DID>`).
+    let piotr_did = &piotr.profile().did;
+    assert_eq!(&doctor.find_patient(piotr_did).unwrap().did, piotr_did);
+    assert_eq!(
+        &anna.find_contact(&doctor.profile().did).unwrap().did,
+        &doctor.profile().did
+    );
+    assert!(doctor.find_patient(&piotr_did.to_lowercase()).is_err());
 
     // The doctor issues a result (multi-block: > 256 KiB) to Jan Kowalski.
     let content: Vec<u8> = (0..700_000u32).map(|index| (index % 251) as u8).collect();
@@ -402,4 +410,30 @@ fn patient_dht_mode_follows_the_battery() {
     assert!(patient_dht_server(battery(35, false), true));
     assert!(!patient_dht_server(battery(35, false), false));
     assert!(patient_dht_server(battery(33, true), false));
+}
+
+/// Logout (`Quit`): the patient's background loops end with the node and release the session.
+/// Before, the inbox poll waited forever on a stream the stopped Swarm never answers, and the
+/// hourly GC slept for an hour, both holding the unlocked identity in memory.
+#[tokio::test(flavor = "multi_thread")]
+async fn background_loops_stop_with_the_node() {
+    let dir = tempfile::tempdir().unwrap();
+    let patient = app(dir.path(), Role::Patient, "Jan Kowalski");
+    let (node, handle) = patient
+        .clone()
+        .start_node(listen(free_port()), Vec::new(), false)
+        .await
+        .unwrap();
+    node.commands()
+        .send(ipfs_network::NetworkCommand::Quit)
+        .unwrap();
+    handle.await.unwrap().unwrap();
+    drop(node);
+    for _ in 0..50 {
+        if Arc::strong_count(&patient) == 1 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("a background loop still holds the session after the node stopped");
 }

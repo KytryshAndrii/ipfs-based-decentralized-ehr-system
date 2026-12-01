@@ -1,7 +1,9 @@
 //! EHR protocol frame: length (u32, big-endian) + JSON, with a size limit.
 use crate::consts::MAX_WIRE_MESSAGE_BYTES;
 use crate::error::EhrError;
+use ehr_security::{Signed, peer_id_from_did};
 use futures::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use libp2p::PeerId;
 use serde::{Serialize, de::DeserializeOwned};
 
 pub(crate) async fn write_frame<S: AsyncWrite + Unpin>(
@@ -32,4 +34,17 @@ pub(crate) async fn read_frame<T: DeserializeOwned, S: AsyncRead + Unpin>(
     let mut bytes = vec![0u8; length];
     stream.read_exact(&mut bytes).await?;
     Ok(serde_json::from_slice(&bytes)?)
+}
+
+/// A signed frame whose signer is the key of the connected `peer` (same key as the PeerId).
+pub(crate) async fn read_signed<T: DeserializeOwned, S: AsyncRead + Unpin>(
+    stream: &mut S,
+    peer: PeerId,
+) -> Result<T, EhrError> {
+    let signed: Signed = read_frame(stream).await?;
+    let value = signed.open()?;
+    if peer_id_from_did(&signed.signer)? != peer {
+        return Err(EhrError::Rejected("not signed by the sender".into()));
+    }
+    Ok(value)
 }

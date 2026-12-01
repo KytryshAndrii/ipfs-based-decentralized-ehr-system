@@ -27,12 +27,37 @@ impl ContactKind {
             Self::Pending => PENDING_PREFIX,
         }
     }
+
+    fn key(self, did: &str) -> String {
+        format!("{}{did}", self.prefix())
+    }
+}
+
+/// Entries of one patient: `/index/<patient DID>/`.
+fn patient_prefix(patient: &str) -> String {
+    format!("{INDEX_PREFIX}{patient}/")
+}
+
+/// Entries of one patient from one issuer: `/index/<patient DID>/<issuer DID>/`.
+fn index_prefix(patient: &str, issuer: &str) -> String {
+    format!("{}{issuer}/", patient_prefix(patient))
 }
 
 fn index_key(patient: &str, issuer: &str, seq: u64) -> Vec<u8> {
-    let mut key = format!("{INDEX_PREFIX}{patient}/{issuer}/").into_bytes();
+    let mut key = index_prefix(patient, issuer).into_bytes();
     key.extend_from_slice(&seq.to_be_bytes());
     key
+}
+
+/// Highest `seq` of the issuer for the patient (0 = none); keys sort by big-endian `seq`.
+fn last_seq_in(database: &LevelDbDatastore, patient: &str, issuer: &str) -> Result<u64, EhrError> {
+    match database
+        .entries_with_prefix(index_prefix(patient, issuer).as_bytes())?
+        .pop()
+    {
+        Some((_, value)) => Ok(serde_json::from_slice::<IndexEntry>(&value)?.seq),
+        None => Ok(0),
+    }
 }
 
 fn decode_all<T: DeserializeOwned>(entries: Vec<(Vec<u8>, Vec<u8>)>) -> Result<Vec<T>, EhrError> {
@@ -69,24 +94,20 @@ impl EhrApp {
         contact: &Contact,
     ) -> Result<(), EhrError> {
         self.database(CONTACTS_DB_DIR, |database| {
-            Self::put_json(
-                database,
-                format!("{}{}", kind.prefix(), contact.did).as_bytes(),
-                contact,
-            )
+            Self::put_json(database, kind.key(&contact.did).as_bytes(), contact)
         })
     }
 
     pub(crate) fn remove_contact(&self, kind: ContactKind, did: &str) -> Result<(), EhrError> {
         self.database(CONTACTS_DB_DIR, |database| {
-            Ok(database.delete(format!("{}{did}", kind.prefix()).as_bytes())?)
+            Ok(database.delete(kind.key(did).as_bytes())?)
         })
     }
 
     pub fn contact(&self, kind: ContactKind, did: &str) -> Result<Option<Contact>, EhrError> {
         self.database(CONTACTS_DB_DIR, |database| {
             database
-                .get(format!("{}{did}", kind.prefix()).as_bytes())?
+                .get(kind.key(did).as_bytes())?
                 .map(|bytes| Ok(serde_json::from_slice(&bytes)?))
                 .transpose()
         })
@@ -133,12 +154,7 @@ impl EhrApp {
     /// Doctor: the next number for the patient is assigned and saved in one database session.
     pub(crate) fn save_new_entry(&self, mut entry: IndexEntry) -> Result<IndexEntry, EhrError> {
         self.database(INDEX_DB_DIR, |database| {
-            let prefix = format!("{INDEX_PREFIX}{}/{}/", entry.patient_did, entry.issuer_did);
-            let last = database.entries_with_prefix(prefix.as_bytes())?.pop();
-            entry.seq = match last {
-                Some((_, value)) => serde_json::from_slice::<IndexEntry>(&value)?.seq + 1,
-                None => 1,
-            };
+            entry.seq = last_seq_in(database, &entry.patient_did, &entry.issuer_did)? + 1;
             let key = index_key(&entry.patient_did, &entry.issuer_did, entry.seq);
             Self::put_json(database, &key, &entry)?;
             Ok(entry)
@@ -148,9 +164,7 @@ impl EhrApp {
     /// All document versions of the patient (from every issuer), in key order.
     pub(crate) fn all_entries(&self, patient: &str) -> Result<Vec<IndexEntry>, EhrError> {
         self.database(INDEX_DB_DIR, |database| {
-            decode_all(
-                database.entries_with_prefix(format!("{INDEX_PREFIX}{patient}/").as_bytes())?,
-            )
+            decode_all(database.entries_with_prefix(patient_prefix(patient).as_bytes())?)
         })
     }
 
@@ -161,9 +175,8 @@ impl EhrApp {
         issuer: &str,
         since: u64,
     ) -> Result<Vec<IndexEntry>, EhrError> {
-        let prefix = format!("{INDEX_PREFIX}{patient}/{issuer}/");
         let entries: Vec<IndexEntry> = self.database(INDEX_DB_DIR, |database| {
-            decode_all(database.entries_with_prefix(prefix.as_bytes())?)
+            decode_all(database.entries_with_prefix(index_prefix(patient, issuer).as_bytes())?)
         })?;
         Ok(entries
             .into_iter()
@@ -172,10 +185,9 @@ impl EhrApp {
     }
 
     pub(crate) fn last_seq(&self, patient: &str, issuer: &str) -> Result<u64, EhrError> {
-        Ok(self
-            .entries_since(patient, issuer, 0)?
-            .last()
-            .map_or(0, |entry| entry.seq))
+        self.database(INDEX_DB_DIR, |database| {
+            last_seq_in(database, patient, issuer)
+        })
     }
 
     /// List to show: the latest version of each document, newest first.

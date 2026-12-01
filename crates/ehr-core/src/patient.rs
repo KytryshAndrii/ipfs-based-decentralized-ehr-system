@@ -11,14 +11,13 @@ use crate::models::{
 use crate::node::{blocking, network};
 use crate::store::ContactKind;
 use crate::utils::{patient_dht_server, read_battery, utc_now_secs};
-use crate::wire::{read_frame, write_frame};
+use crate::wire::read_frame;
 use ehr_security::pgp::decrypt_and_verify;
 use ehr_security::utils::random_id;
 use ehr_security::{ContactCard, Signed, Token, Verifier, peer_id_from_did};
 use ipfs_network::{BootstrapPeer, DhtMode, NetworkCommand};
 use ipfs_store::PersistentBlockstore;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
 
 impl EhrNode {
     /// The patient pastes a doctor's invitation: the node connects to the doctor and sends its
@@ -29,7 +28,7 @@ impl EhrNode {
         let (Some(address), Some(code)) = (&card.payload.multiaddr, &card.payload.invite) else {
             return Err(EhrError::Invalid("not a doctor's invitation".into()));
         };
-        if card.payload.role != "doctor" {
+        if card.payload.role != Role::Doctor.code() {
             return Err(EhrError::Invalid("not a doctor's invitation".into()));
         }
         let peer = BootstrapPeer::parse(address).map_err(network)?;
@@ -40,11 +39,7 @@ impl EhrNode {
             card: self.app.card(None, None)?.to_text()?,
         };
         let mut stream = self.open(peer_id, CONTACT_PROTOCOL).await?;
-        write_frame(
-            &mut stream,
-            &Signed::sign(&self.app.identity.keypair, &request)?,
-        )
-        .await?;
+        self.send_signed(&mut stream, &request).await?;
         let reply: StreamReply = read_frame::<Signed, _>(&mut stream)
             .await?
             .open_from(&card.payload.did)?;
@@ -66,67 +61,47 @@ impl EhrNode {
     }
 
     pub(crate) fn poll_inbox(&self) {
-        let node = self.clone();
-        tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(Duration::from_secs(INBOX_POLL_SECS));
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                ticker.tick().await;
-                let _ = node.sync_inbox().await;
-            }
+        self.every(INBOX_POLL_SECS, |node| async move {
+            let _ = node.sync_inbox().await;
+            Ok(())
         });
     }
 
     /// Over the limit every unpinned block (the cache) is removed; the patient's own documents are
     /// pinned when downloaded. The first check runs at start.
     pub(crate) fn collect_garbage_periodically(&self) {
-        let node = self.clone();
-        tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(Duration::from_secs(GC_INTERVAL_SECS));
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                ticker.tick().await;
-                let removed = blocking(&node.app, |app| {
-                    let store = PersistentBlockstore::open_in(&app.data_dir)?;
-                    Ok(store.collect_garbage(PATIENT_STORAGE_MAX_BYTES)?)
-                })
-                .await;
-                match removed {
-                    Ok(stopped) => {
-                        for cid in stopped {
-                            let _ = node.send(NetworkCommand::StopProviding(cid));
-                        }
+        self.every(GC_INTERVAL_SECS, |node| async move {
+            let removed = blocking(&node.app, |app| {
+                let store = PersistentBlockstore::open_in(&app.data_dir)?;
+                Ok(store.collect_garbage(PATIENT_STORAGE_MAX_BYTES)?)
+            })
+            .await;
+            match removed {
+                Ok(stopped) => {
+                    for cid in stopped {
+                        let _ = node.send(NetworkCommand::StopProviding(cid));
                     }
-                    Err(error) => eprintln!("[GC_FAILED] {error}"),
                 }
+                Err(error) => eprintln!("[GC_FAILED] {error}"),
             }
+            Ok(())
         });
     }
 
-    /// A patient started as a DHT server follows the battery (`patient_dht_server`).
+    /// A patient started as a DHT server follows the battery (`patient_dht_server`);
+    /// the watch stops with the node.
     pub(crate) fn watch_battery(&self) {
-        let node = self.clone();
-        tokio::spawn(async move {
-            let mut ticker = tokio::time::interval(Duration::from_secs(BATTERY_CHECK_SECS));
-            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            loop {
-                ticker.tick().await;
-                let battery = read_battery();
-                let current = node.dht_server.load(Ordering::Relaxed);
-                let server = patient_dht_server(battery, current);
-                if server != current {
-                    let mode = if server {
-                        DhtMode::Server
-                    } else {
-                        DhtMode::Client
-                    };
-                    if node.send(NetworkCommand::SetDhtMode(mode)).is_err() {
-                        return;
-                    }
-                    node.dht_server.store(server, Ordering::Relaxed);
-                    println!("[BATTERY] {battery:?} DHT {mode:?}");
-                }
+        self.every(BATTERY_CHECK_SECS, |node| async move {
+            let battery = read_battery();
+            let current = node.dht_server.load(Ordering::Relaxed);
+            let server = patient_dht_server(battery, current);
+            if server != current {
+                let mode = DhtMode::from_server(server);
+                node.send(NetworkCommand::SetDhtMode(mode))?;
+                node.dht_server.store(server, Ordering::Relaxed);
+                println!("[BATTERY] {battery:?} DHT {mode:?}");
             }
+            Ok(())
         });
     }
 
@@ -160,11 +135,7 @@ impl EhrNode {
         let mut stream = self
             .open(peer_id_from_did(&doctor.did)?, INBOX_PROTOCOL)
             .await?;
-        write_frame(
-            &mut stream,
-            &Signed::sign(&self.app.identity.keypair, &request)?,
-        )
-        .await?;
+        self.send_signed(&mut stream, &request).await?;
         let response: InboxResponse = read_frame::<Signed, _>(&mut stream)
             .await?
             .open_from(&doctor.did)?;

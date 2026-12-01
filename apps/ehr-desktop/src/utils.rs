@@ -82,6 +82,16 @@ pub(crate) fn download_path(file_name: &str) -> PathBuf {
     path
 }
 
+/// The file from the "Plik" field when it is an existing absolute path; otherwise a status hint.
+pub(crate) fn picked_file(window: &AppWindow) -> Option<PathBuf> {
+    let path = PathBuf::from(window.get_file_path().as_str());
+    if path.is_absolute() && path.is_file() {
+        return Some(path);
+    }
+    window.set_status("Wybierz istniejący plik (pełna ścieżka).".into());
+    None
+}
+
 /// An image to show, or the text shown instead of it.
 pub(crate) fn preview(
     entry: &IndexEntry,

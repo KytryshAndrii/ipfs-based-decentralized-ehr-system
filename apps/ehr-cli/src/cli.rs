@@ -1,6 +1,7 @@
 use crate::ehr_commands;
 use crate::services::{IpfsService, NetworkCommand, NetworkService};
 use ehr_core::{EhrApp, Role};
+use ipfs_network::provide_dag;
 use ipfs_store::consts::DEFAULT_DATA_DIR;
 use std::{
     env,
@@ -77,6 +78,12 @@ fn exact_args(args: &[String], expected: usize) -> CliResult<()> {
     Ok(())
 }
 
+/// `<command> <absolute-file-path>`: the only argument, as a path.
+fn file_argument(args: &[String]) -> CliResult<&Path> {
+    exact_args(args, 3)?;
+    Ok(Path::new(argument_at(args, 2, "absolute file path")?))
+}
+
 /// Blockstore of this binary: the role profile folder, or `./data` without a profile, like a plain IPFS node.
 pub(crate) fn store_dir(role: Role) -> PathBuf {
     let profile_dir = EhrApp::default_data_dir(role);
@@ -105,22 +112,19 @@ pub(crate) fn ipfs_line(
         return true;
     };
     let argument = parts.next();
+    let with_cid = |text: &str, make: fn(ipfs_cid::models::Cid) -> NetworkCommand| {
+        IpfsService::parse_cid(text)
+            .map(make)
+            .map_err(|error| error.to_string())
+    };
     let parsed = match (command, argument, parts.next()) {
         ("peers", None, None) => Ok(NetworkCommand::ListPeers),
         ("bootstrap", None, None) => Ok(NetworkCommand::Bootstrap),
         ("quit", None, None) => Ok(NetworkCommand::Quit),
-        ("provide", Some(cid), None) => IpfsService::parse_cid(cid)
-            .map(NetworkCommand::StartProviding)
-            .map_err(|error| error.to_string()),
-        ("find", Some(cid), None) => IpfsService::parse_cid(cid)
-            .map(NetworkCommand::GetProviders)
-            .map_err(|error| error.to_string()),
-        ("fetch", Some(cid), None) => IpfsService::parse_cid(cid)
-            .map(NetworkCommand::Fetch)
-            .map_err(|error| error.to_string()),
-        ("stop", Some(cid), None) => IpfsService::parse_cid(cid)
-            .map(NetworkCommand::StopProviding)
-            .map_err(|error| error.to_string()),
+        ("provide", Some(cid), None) => with_cid(cid, NetworkCommand::StartProviding),
+        ("find", Some(cid), None) => with_cid(cid, NetworkCommand::GetProviders),
+        ("fetch", Some(cid), None) => with_cid(cid, NetworkCommand::Fetch),
+        ("stop", Some(cid), None) => with_cid(cid, NetworkCommand::StopProviding),
         _ => Err(
             "Use peers, bootstrap, provide <CID>, find <CID>, fetch <CID>, stop <CID> or quit"
                 .into(),
@@ -128,13 +132,10 @@ pub(crate) fn ipfs_line(
     };
     match parsed {
         // Other nodes fetch the file block by block, so the whole DAG is announced.
-        // The root goes last: once it can be found, every block is already served.
         Ok(NetworkCommand::StartProviding(cid)) => match local_dag(store, &cid) {
             Ok(cids) => {
-                for cid in cids.into_iter().rev() {
-                    if sender.send(NetworkCommand::StartProviding(cid)).is_err() {
-                        return false;
-                    }
+                if provide_dag(sender, cids).is_err() {
+                    return false;
                 }
             }
             Err(error) => eprintln!("DHT_PROVIDE_FAILED {error}"),
@@ -161,10 +162,11 @@ pub(crate) fn ipfs_line(
     true
 }
 
-fn stdin_commands(store: PathBuf, sender: tokio::sync::mpsc::UnboundedSender<NetworkCommand>) {
+/// Hands every stdin line to `handle` until stdin ends or `handle` returns `false`.
+pub(crate) fn for_each_stdin_line(mut handle: impl FnMut(&str) -> bool) {
     for line in io::stdin().lock().lines() {
         let Ok(line) = line else { break };
-        if !ipfs_line(&store, &line, &sender) {
+        if !handle(&line) {
             break;
         }
     }
@@ -204,7 +206,10 @@ async fn node_command(role: Role, args: &[String]) -> CliResult<()> {
             println!("[NETWORK] IDENTITY_PATH {}", config.identity_path.display());
             println!("[DHT] LAN {:?}", config.dht_mode);
             let (sender, receiver) = tokio::sync::mpsc::unbounded_channel();
-            std::thread::spawn(move || stdin_commands(store_dir(role), sender));
+            let store = store_dir(role);
+            std::thread::spawn(move || {
+                for_each_stdin_line(|line| ipfs_line(&store, line, &sender))
+            });
             NetworkService::run(config, receiver).await?;
         }
         _ => return Err("Unknown node command".into()),
@@ -215,8 +220,7 @@ fn storage_command(role: Role, args: &[String]) -> CliResult<()> {
     let store = store_dir(role);
     match argument_at(args, 1, "storage command")? {
         "cid" => {
-            exact_args(args, 3)?;
-            let path = Path::new(argument_at(args, 2, "absolute file path")?);
+            let path = file_argument(args)?;
             let cid = IpfsService::create_cid(path)?;
             println!(
                 "[CID] CREATED file={} codec=raw hash=sha2-256 CID={}",
@@ -225,16 +229,14 @@ fn storage_command(role: Role, args: &[String]) -> CliResult<()> {
             );
         }
         "put" => {
-            exact_args(args, 3)?;
-            let path = Path::new(argument_at(args, 2, "absolute file path")?);
+            let path = file_argument(args)?;
             let service = IpfsService::new(&store)?;
             let cid = service.put_file(path)?;
             println!("[BLOCKSTORE] PUT CID={}", cid.to_string_base32());
             println!("[BLOCKSTORE] HAS {}", service.has_block(&cid)?);
         }
         "add" => {
-            exact_args(args, 3)?;
-            let path = Path::new(argument_at(args, 2, "absolute file path")?);
+            let path = file_argument(args)?;
             let (file, chunker) = IpfsService::new(&store)?.add_file(path)?;
             println!(
                 "[UNIXFS] ADDED CID={} bytes={} chunker={} new_blocks={} reused_blocks={}",

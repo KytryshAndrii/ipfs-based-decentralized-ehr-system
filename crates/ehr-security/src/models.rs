@@ -3,7 +3,8 @@ use pgp::composed::{SignedPublicKey, SignedSecretKey};
 use serde::{Deserialize, Serialize};
 
 /// Signed payload: the exact JSON bytes (base64) + an Ed25519 node key signature over them.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// `Default` is an empty placeholder that never verifies.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Signed {
     pub v: u8,
     /// Signer DID; the public key is inside the DID.

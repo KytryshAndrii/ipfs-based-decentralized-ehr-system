@@ -21,10 +21,18 @@ impl Role {
         }
     }
 
-    fn code(self) -> &'static str {
+    pub(crate) fn code(self) -> &'static str {
         match self {
             Self::Doctor => "doctor",
             Self::Patient => "patient",
+        }
+    }
+
+    /// Contacts of the other side: the doctor's patients, the patient's doctors.
+    pub fn peer_kind(self) -> ContactKind {
+        match self {
+            Self::Doctor => ContactKind::Patient,
+            Self::Patient => ContactKind::Doctor,
         }
     }
 }
@@ -70,10 +78,7 @@ impl EhrApp {
 
     /// Login: the password decrypts the keys; the profile must belong to the role of this binary.
     pub fn open(data_dir: &Path, role: Role, password: &str) -> Result<Self, EhrError> {
-        let profile: Profile = serde_json::from_slice(
-            &fs::read(data_dir.join(PROFILE_FILE))
-                .map_err(|_| EhrError::NotFound("profile; create it first".into()))?,
-        )?;
+        let profile = Self::read_profile(data_dir)?;
         if profile.role != role {
             return Err(EhrError::Role(profile.role.code()));
         }
@@ -84,10 +89,16 @@ impl EhrApp {
         Ok(Self::assemble(role, data_dir, identity, profile))
     }
 
+    /// The plain profile file, without unlocking the keys.
+    pub fn read_profile(data_dir: &Path) -> Result<Profile, EhrError> {
+        let bytes = fs::read(data_dir.join(PROFILE_FILE))
+            .map_err(|_| EhrError::NotFound("profile; create it first".into()))?;
+        Ok(serde_json::from_slice(&bytes)?)
+    }
+
     /// Profile name without unlocking the keys (login screen).
     pub fn profile_name(data_dir: &Path) -> Option<String> {
-        let bytes = fs::read(data_dir.join(PROFILE_FILE)).ok()?;
-        serde_json::from_slice::<Profile>(&bytes)
+        Self::read_profile(data_dir)
             .ok()
             .map(|profile| profile.name)
     }
@@ -182,22 +193,24 @@ impl EhrApp {
     /// The doctor picks a patient by name (a case-insensitive fragment) or by DID.
     pub fn find_patient(&self, query: &str) -> Result<Contact, EhrError> {
         self.require(Role::Doctor)?;
-        let query = query.trim().to_lowercase();
-        let patients = self.contacts(ContactKind::Patient)?;
-        let mut found: Vec<Contact> = patients
+        self.find_contact(query)
+    }
+
+    /// A contact of the other side (`Role::peer_kind`) by name (a case-insensitive fragment) or
+    /// by the exact DID (base58 is case-sensitive, so the DID is never lowercased).
+    pub fn find_contact(&self, query: &str) -> Result<Contact, EhrError> {
+        let query = query.trim();
+        let name = query.to_lowercase();
+        let mut found: Vec<Contact> = self
+            .contacts(self.role.peer_kind())?
             .into_iter()
             .filter(|contact| {
-                contact.did.to_lowercase() == query
-                    || contact
-                        .person
-                        .display_name()
-                        .to_lowercase()
-                        .contains(&query)
+                contact.did == query || contact.person.display_name().to_lowercase().contains(&name)
             })
             .collect();
         match found.len() {
             1 => Ok(found.remove(0)),
-            0 => Err(EhrError::NotFound(format!("patient {query}"))),
+            0 => Err(EhrError::NotFound(format!("contact {query}"))),
             _ => Err(EhrError::Ambiguous(
                 found
                     .iter()
@@ -245,11 +258,7 @@ impl EhrApp {
         if did == self.profile.did {
             return self.profile.name.clone();
         }
-        let kind = match self.role {
-            Role::Doctor => ContactKind::Patient,
-            Role::Patient => ContactKind::Doctor,
-        };
-        self.contact(kind, did)
+        self.contact(self.role.peer_kind(), did)
             .ok()
             .flatten()
             .map(|contact| contact.person.display_name().to_owned())

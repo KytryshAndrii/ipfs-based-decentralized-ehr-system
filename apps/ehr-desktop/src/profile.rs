@@ -50,12 +50,7 @@ pub(crate) fn register(window: &AppWindow, state: &Arc<State>) {
     window.on_logout({
         let (state, ui) = (state.clone(), ui.clone());
         move || {
-            if let Some(session) = state
-                .session
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .take()
-            {
+            if let Some(session) = state.set_session(None) {
                 let _ = session.node.commands().send(NetworkCommand::Quit);
             }
             *state.view() = View::default();
