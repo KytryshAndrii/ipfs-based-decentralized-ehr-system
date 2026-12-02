@@ -13,8 +13,7 @@ pub mod utils;
 mod view;
 
 use consts::REFRESH_SECS;
-use ehr_core::{Category, EhrApp, Role};
-use ipfs_network::NetworkCommand;
+use ehr_core::{Category, EhrApp, NetworkCommand, Role};
 use models::{State, View};
 use slint::ComponentHandle;
 use std::error::Error;

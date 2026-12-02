@@ -1,0 +1,79 @@
+\chapter{Instrukcja wdrożeniowa}
+\label{chap:instrukcja-wdrozeniowa}
+
+Dodatek opisuje kompilację i uruchomienie systemu. Kroki wykonano w systemie Ubuntu 24.04 uruchomionym w WSL2 (\textit{Windows Subsystem for Linux}). System można uruchomić także w innych dystrybucjach systemu Linux. Wszystkie polecenia są wykonywane w głównym katalogu projektu.
+
+\section{Wymagania}
+\label{sec:wdr-wymagania}
+
+Do kompilacji potrzebne są kompilator Rust i menedżer Cargo, które obsługują edycję 2024. Wersje narzędzi w środowisku testowym przedstawiono na rysunku \ref{fig:wdr-wersje}. W przypadku uruchamiania programu w środowisku WSL2 wymagane jest dodatkowo zainstalowanie narzędzia umożliwiającego wyświetlanie graficznego okna wyboru pliku, np. Zenity. W standardowych środowiskach graficznych systemu Linux instalacja dodatkowego narzędzia nie jest konieczna.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{rysA/01-toolchain-versions}
+\caption{Wersje narzędzi w środowisku testowym}
+\label{fig:wdr-wersje}
+\end{figure}
+
+\section{Konfiguracja}
+\label{sec:wdr-konfiguracja}
+
+System nie wymaga zewnętrznych plików konfiguracyjnych. Adresy węzłów bootstrap, stanowiących początkowy punkt kontaktowy umożliwiający nowemu węzłowi dołączenie do sieci P2P, są zapisane w kodzie (rysunek \ref{fig:wdr-konfiguracja}).
+
+Aplikacja CLI domyślnie łączy się z węzłem określonym stałą \texttt{DEFAULT\_BOOTSTRAP\_MULTIADDR} w pliku \texttt{consts.rs} modułu \texttt{ipfs-network}. Listę innych adresów można przekazać argumentem \texttt{-{}-bootstrap-list}. Przed kompilacją aplikacji desktopowej należy uzupełnić listę adresów w stałej \texttt{BOOTSTRAP\_LIST} w pliku \texttt{consts.rs} aplikacji \texttt{ehr-desktop}. Pusta lista oznacza, że węzeł jest pierwszym węzłem sieci.
+
+Zmienne środowiskowe służą wyłącznie do testów i debugowania:
+\begin{itemize}
+\item \texttt{EHR\_LISTEN\_PORT} -- port TCP węzła (domyślnie 4101),
+\item \texttt{EHR\_PUBLIC\_IP} -- adres IP wpisywany do zaproszenia (domyślnie adres interfejsu z trasą domyślną),
+\item \texttt{EHR\_PASSWORD} -- hasło profilu podawane bez pytania w terminalu (tylko aplikacja CLI).
+\end{itemize}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{rysA/02-configuration}
+\caption{Adresy węzłów bootstrap i zmienne środowiskowe w kodzie źródłowym}
+\label{fig:wdr-konfiguracja}
+\end{figure}
+
+\section{Kompilacja}
+\label{sec:wdr-kompilacja}
+
+Obie aplikacje buduje jedno polecenie \texttt{cargo build -{}-release} (rysunek \ref{fig:wdr-kompilacja}). Rola węzła jest ustalana podczas kompilacji, dlatego powstają cztery pliki wykonywalne aplikacji. Pliki pokazano na rysunku \ref{fig:wdr-pliki}.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{rysA/03-release-build}
+\caption{Kompilacja systemu w trybie \textit{release}}
+\label{fig:wdr-kompilacja}
+\end{figure}
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.85\linewidth]{rysA/03-release-binaries}
+\caption{Pliki wykonywalne aplikacji w katalogu \textit{target/release}}
+\label{fig:wdr-pliki}
+\end{figure}
+
+\section{Uruchomienie}
+\label{sec:wdr-uruchomienie}
+
+Aplikację lekarza uruchamia plik \textit{ehr-desktop-doctor}, a aplikację pacjenta plik \textit{ehr-desktop-patient}. Przy pierwszym uruchomieniu aplikacja otwiera formularz tworzenia profilu, co pokazano na rysunku \ref{fig:wdr-pierwsze}.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.7\linewidth]{rysA/04-first-run-window}
+\caption{Okno pierwszego uruchomienia aplikacji lekarza}
+\label{fig:wdr-pierwsze}
+\end{figure}
+
+Węzeł można też uruchomić w interfejsie wiersza poleceń (rysunek \ref{fig:wdr-cli}). Pusty argument \textit{""} oznacza uruchomienie bez węzła początkowego. Wiersz \textit{[DHT] LAN Server} potwierdza, że węzeł lekarza jest serwerem DHT. Hasło jest odczytywane z pliku, dlatego nie jest widoczne na rysunku.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\linewidth]{rysA/05-cli-node-start}
+\caption{Uruchomienie węzła lekarza w interfejsie wiersza poleceń}
+\label{fig:wdr-cli}
+\end{figure}
+
+Dwa węzły można uruchomić na jednym komputerze. Każdy potrzebuje wtedy osobnego katalogu roboczego i innego portu (\texttt{EHR\_LISTEN\_PORT}), np. 4101 i 4102, a zmienna \texttt{EHR\_PUBLIC\_IP} powinna mieć wartość \textit{127.0.0.1}. W takiej konfiguracji wykonano zrzuty ekranu z dodatku \ref{chap:instrukcja-uzytkownika}.

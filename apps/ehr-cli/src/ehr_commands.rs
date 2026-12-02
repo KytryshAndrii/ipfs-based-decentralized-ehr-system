@@ -4,10 +4,9 @@
 mod execute;
 
 use crate::cli::{CliResult, binary_name, for_each_stdin_line, ipfs_line};
-use crate::services::NetworkService;
-use ehr_core::{EhrApp, Role};
+use ehr_core::services::NetworkService;
+use ehr_core::{DhtMode, EhrApp, NetworkConfig, Role};
 use execute::execute;
-use ipfs_network::{DhtMode, NetworkConfig};
 use std::sync::Arc;
 
 const PASSWORD_ENV: &str = "EHR_PASSWORD";

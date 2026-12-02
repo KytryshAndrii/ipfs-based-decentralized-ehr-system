@@ -1,10 +1,10 @@
 //! Session start and list reloading.
 use crate::AppWindow;
+use crate::consts::BOOTSTRAP_LIST;
 use crate::models::{Session, State};
 use crate::utils::{doc_row, documents_label, people_rows, selected_name, status};
 use ehr_core::utils::date_text;
-use ehr_core::{Category, Contact, ContactKind, EhrApp, Role};
-use ipfs_network::NetworkConfig;
+use ehr_core::{BootstrapPeer, Category, Contact, ContactKind, EhrApp, NetworkConfig, Role};
 use slint::{ModelRc, VecModel, Weak};
 use std::sync::Arc;
 
@@ -17,7 +17,15 @@ pub(crate) fn start_session(state: &Arc<State>, ui: &Weak<AppWindow>, app: EhrAp
             Ok(listen) => listen,
             Err(error) => return status(&ui, error.to_string()),
         };
-        match app.clone().start_node(listen, Vec::new(), false).await {
+        let bootstrap = match BOOTSTRAP_LIST
+            .iter()
+            .map(|a| BootstrapPeer::parse(a))
+            .collect()
+        {
+            Ok(bootstrap) => bootstrap,
+            Err(error) => return status(&ui, format!("Błędny adres bootstrap: {error}")),
+        };
+        match app.clone().start_node(listen, bootstrap, false).await {
             Ok((node, _)) => {
                 let name = app.profile().name.clone();
                 state.set_session(Some(Arc::new(Session { app, node })));

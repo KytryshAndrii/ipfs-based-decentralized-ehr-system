@@ -2021,10 +2021,6 @@ name = "ehr-cli"
 version = "0.1.0"
 dependencies = [
  "ehr-core",
- "ipfs-cid",
- "ipfs-network",
- "ipfs-store",
- "ipfs-unixfs",
  "rpassword",
  "serde_json",
  "tokio",
@@ -2055,7 +2051,6 @@ dependencies = [
  "ehr-core",
  "i-slint-common",
  "image",
- "ipfs-network",
  "rfd",
  "slint",
  "slint-build",

@@ -17,10 +17,6 @@ path = "src/bin/ehr-cli-patient.rs"
 
 [dependencies]
 ehr-core = { path = "../../crates/ehr-core" }
-ipfs-network = { path = "../../crates/ipfs-network" }
-ipfs-cid = { path = "../../crates/ipfs-cid" }
-ipfs-unixfs = { path = "../../crates/ipfs-unixfs" }
-ipfs-store = { path = "../../crates/ipfs-store" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
 rpassword = "7"
 serde_json = "1"

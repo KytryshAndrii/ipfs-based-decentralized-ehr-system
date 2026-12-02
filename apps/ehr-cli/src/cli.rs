@@ -1,8 +1,8 @@
 use crate::ehr_commands;
-use crate::services::{IpfsService, NetworkCommand, NetworkService};
-use ehr_core::{EhrApp, Role};
-use ipfs_network::provide_dag;
-use ipfs_store::consts::DEFAULT_DATA_DIR;
+use ehr_core::services::{
+    DEFAULT_DATA_DIR, IpfsService, NetworkService, ServiceResult, provide_dag,
+};
+use ehr_core::{Cid, EhrApp, NetworkCommand, Role};
 use std::{
     env,
     error::Error,
@@ -94,10 +94,7 @@ pub(crate) fn store_dir(role: Role) -> PathBuf {
     }
 }
 
-fn local_dag(
-    store: &Path,
-    cid: &ipfs_cid::models::Cid,
-) -> crate::services::ipfs_service::ServiceResult<Vec<ipfs_cid::models::Cid>> {
+fn local_dag(store: &Path, cid: &Cid) -> ServiceResult<Vec<Cid>> {
     IpfsService::new(store)?.dag_cids(cid)
 }
 
@@ -112,7 +109,7 @@ pub(crate) fn ipfs_line(
         return true;
     };
     let argument = parts.next();
-    let with_cid = |text: &str, make: fn(ipfs_cid::models::Cid) -> NetworkCommand| {
+    let with_cid = |text: &str, make: fn(Cid) -> NetworkCommand| {
         IpfsService::parse_cid(text)
             .map(make)
             .map_err(|error| error.to_string())

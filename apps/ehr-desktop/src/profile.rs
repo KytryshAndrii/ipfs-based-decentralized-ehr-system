@@ -3,8 +3,7 @@ use crate::AppWindow;
 use crate::models::{State, View};
 use crate::utils::status;
 use crate::view::start_session;
-use ehr_core::EhrApp;
-use ipfs_network::NetworkCommand;
+use ehr_core::{EhrApp, NetworkCommand};
 use slint::{ComponentHandle, ModelRc};
 use std::sync::Arc;
 

@@ -11,6 +11,7 @@ pub mod node;
 mod open;
 mod patient;
 mod replica;
+pub mod services;
 pub mod store;
 pub mod utils;
 pub(crate) mod wire;
@@ -21,3 +22,6 @@ pub use models::{
     Person, Profile, Role,
 };
 pub use store::ContactKind;
+// The apps (CLI, UI) reach the IPFS modules only through ehr-core.
+pub use ipfs_cid::models::Cid;
+pub use ipfs_network::{BootstrapPeer, DhtMode, NetworkCommand, NetworkConfig};
